@@ -17,6 +17,7 @@ set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH ON)
 find_package(pinocchio REQUIRED)
 
 add_library(self_righting_core SHARED
+  src/gamma_builder.cpp
   src/robot_model.cpp
 )
 target_include_directories(self_righting_core PUBLIC
@@ -35,11 +36,13 @@ install(DIRECTORY include/ DESTINATION include)
 include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
-  add_executable(test_robot_model test/test_robot_model.cpp)
-  target_link_libraries(test_robot_model self_righting_core GTest::gtest_main)
-  target_compile_definitions(test_robot_model PRIVATE
-    DATA_FILE="${CMAKE_CURRENT_SOURCE_DIR}/test/data/robot_model.txt"
-    URDF_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../unitree_description/urdf/go2.urdf"
-  )
-  add_test(NAME test_robot_model COMMAND test_robot_model)
+  foreach(test test_robot_model test_gamma_builder)
+    add_executable(${test} test/${test}.cpp)
+    target_link_libraries(${test} self_righting_core GTest::gtest_main)
+    target_compile_definitions(${test} PRIVATE
+      DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data"
+      URDF_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../unitree_description/urdf/go2.urdf"
+    )
+    add_test(NAME ${test} COMMAND ${test})
+  endforeach()
 endif()

@@ -1,45 +1,17 @@
 // Compares RobotModel with the Python PinocchioEngine on states recorded from
-// self-righting runs. Data: reference/python_rgc_mpc/export_robot_model.py
+// self-righting runs. Data: reference/python_rgc_mpc/export_test_data.py
 
 #include <fstream>
 
-#include <gtest/gtest.h>
-
 #include "self_righting_core/robot_model.hpp"
+#include "test_data.hpp"
 
 using namespace self_righting;
 
-namespace
-{
-
-constexpr double TOLERANCE = 1e-9;
-
-template <int Rows, int Cols>
-Eigen::Matrix<double, Rows, Cols> read(std::istream & in)
-{
-    Eigen::Matrix<double, Rows, Cols> m;
-    for (int r = 0; r < Rows; ++r)
-    {
-        for (int c = 0; c < Cols; ++c)
-        {
-            in >> m(r, c);
-        }
-    }
-    return m;
-}
-
-template <typename A, typename B>
-void expect_near(const A & actual, const B & expected, const std::string & what)
-{
-    EXPECT_LT((actual - expected).cwiseAbs().maxCoeff(), TOLERANCE) << what;
-}
-
-}  // namespace
-
 TEST(RobotModel, MatchesPython)
 {
-    std::ifstream in(DATA_FILE);
-    ASSERT_TRUE(in) << "cannot open " << DATA_FILE;
+    std::ifstream in(DATA_DIR "/robot_model.txt");
+    ASSERT_TRUE(in);
 
     RobotModel model(URDF_FILE);
 
@@ -56,14 +28,7 @@ TEST(RobotModel, MatchesPython)
     {
         SCOPED_TRACE("state " + std::to_string(i));
 
-        RobotState state;
-        state.base_position = read<3, 1>(in);
-        state.base_velocity = read<3, 1>(in);
-        state.orientation.coeffs() = read<4, 1>(in);
-        state.angular_velocity = read<3, 1>(in);
-        state.q = read<12, 1>(in);
-        state.dq = read<12, 1>(in);
-        model.update(state);
+        model.update(read_state(in));
 
         expect_near(model.base_rotation(), read<3, 3>(in), "base rotation");
         expect_near(model.com(), read<3, 1>(in), "CoM");
