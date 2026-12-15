@@ -30,6 +30,10 @@ TEST(Scheduler, MatchesPython)
         {
             RobotState state = read_state(in);
             state.torque = read<12, 1>(in);
+            for (bool & contact : state.foot_contact)
+            {
+                in >> contact;
+            }
             int mode = 0;
             in >> mode;
             const ModeId before = scheduler.mode_id();

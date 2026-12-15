@@ -51,13 +51,18 @@ target_include_directories(self_righting_core SYSTEM PRIVATE
 target_link_libraries(self_righting_core
   PUBLIC pinocchio::pinocchio
   PRIVATE ${HPIPM_PREFIX}/lib/libhpipm.a ${HPIPM_PREFIX}/lib/libblasfeo.a m)
+target_compile_features(self_righting_core PUBLIC cxx_std_17)
 # Compile Pinocchio's algorithms here, with our optimisation flags, instead of
 # using the ones in libpinocchio_default.so. The one in /usr/local was built
 # without optimisation: RobotModel::update() took 1.6 ms instead of some us.
 target_compile_options(self_righting_core PRIVATE -UPINOCCHIO_ENABLE_TEMPLATE_INSTANTIATION)
 
-install(TARGETS self_righting_core LIBRARY DESTINATION lib)
+install(TARGETS self_righting_core EXPORT self_righting_coreTargets LIBRARY DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
+
+# For find_package(self_righting_core) in the other packages
+install(EXPORT self_righting_coreTargets DESTINATION share/self_righting_core/cmake)
+install(FILES cmake/self_righting_coreConfig.cmake DESTINATION share/self_righting_core/cmake)
 
 include(CTest)
 if(BUILD_TESTING)

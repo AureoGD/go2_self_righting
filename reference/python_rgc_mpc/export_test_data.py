@@ -1,4 +1,4 @@
-"""Write the data that tests self_righting_core against this Python code.
+"""Write the data that tests self_righting_core and self_righting_fsm against this Python code.
 
     ~/mujoco_sr/.venv/bin/python export_test_data.py
 
@@ -6,6 +6,7 @@ Records states along one CW and one CCW self-righting, and what each Python
 class computes for them. One output file per C++ test.
 """
 import copy
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -32,6 +33,7 @@ from sim.utils.transforms import quat_to_euler
 
 ASSETS = "sim/assets/unitree_go2/"
 OUTPUT = "../../ros2_ws/src/self_righting_core/test/data/"
+FSM_OUTPUT = "../../ros2_ws/src/self_righting_fsm/test/data/"
 LEGS = ["FR", "FL", "RR", "RL"]
 PARTS = ["hip", "thigh", "calf", "foot"]
 
@@ -327,7 +329,19 @@ def export_scheduler(commands):
             write(f, len(run), run[0][2])  # q_ref before the first step
             for rs, tau, _, action, q_ref, kp, kd in run:
                 write_state(f, rs)
-                write(f, tau, action, q_ref, kp, kd)
+                write(f, tau, rs.foot_touching, action, q_ref, kp, kd)
+
+
+def export_fsm_side():
+    """Side that the FSM chooses for a robot on its back, leaning a little."""
+    rng = np.random.default_rng(0)
+    with open(FSM_OUTPUT + "side.txt", "w") as f:
+        write(f, 200)
+        for _ in range(200):
+            roll = np.pi + rng.choice([0.05, 0.5]) * rng.uniform(-1, 1)
+            quat = pin.Quaternion(pin.rpy.rpyToMatrix(roll, rng.uniform(-0.2, 0.2), rng.uniform(-3, 3))).coeffs()
+            robot = SimpleNamespace(rpy=quat_to_euler(quat, order="xyzw"))
+            write(f, quat, RobotStatus.roll_cw.fget(SimpleNamespace(rs=robot)))
 
 
 def main():
@@ -355,6 +369,7 @@ def main():
     export_mpc_problems(problems)
     export_modes(problems)
     export_scheduler(commands)
+    export_fsm_side()
     print(f"{len(states)} states written to {OUTPUT}")
 
 

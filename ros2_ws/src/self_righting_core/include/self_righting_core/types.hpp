@@ -48,6 +48,8 @@ struct RobotState
     Vector12 q = Vector12::Zero();
     Vector12 dq = Vector12::Zero();
     Vector12 torque = Vector12::Zero();
+
+    std::array<bool, 4> foot_contact{};  // in Leg order. Only the FSM uses it.
 };
 
 }  // namespace self_righting
