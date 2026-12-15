@@ -132,7 +132,7 @@ class SwingLegCCW(BaseRGCController):
 
         self.wcs = np.tile(wcs, (self.N, 1))
 
-        self.Is = np.concatenate((np.identity(3), np.zeros((3, 3)), np.identity(3), np.zeros((3, 3))), axis=1)
+        self.Is = np.concatenate((np.zeros((3, 3)), np.identity(3), np.zeros((3, 3)), np.identity(3)), axis=1)
 
         self.crossed_once = False
         # ----------------------------------------
