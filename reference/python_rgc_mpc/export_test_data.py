@@ -19,9 +19,13 @@ from control.self_righting.rgc_mpc_solution.constraints.self_collision import se
 from control.self_righting.rgc_mpc_solution.constraints.support_polytope import support_polytope
 from control.self_righting.rgc_mpc_solution.utils.build_gamma_star import (CONFIGS, FOOT, FROZEN, PIVOT,
                                                                             REFERENCE, GammaBuilder)
+from control.self_righting.rgc_mpc_solution.utils.epsilon_reference import eps_reference
+from control.self_righting.rgc_mpc_solution.utils.geometry import plane_normal
+from control.self_righting.rgc_mpc_solution.utils.swing_planner import SwingFootPlanner
 from fsm.self_righting_fsm import RobotStatus, SelfRightingFSM
 from sim.engine.pinocchio_engine import PinocchioEngine
 from sim.go2_sim import Go2Sim
+from sim.utils.transforms import quat_to_euler
 
 ASSETS = "sim/assets/unitree_go2/"
 OUTPUT = "../../ros2_ws/src/self_righting_core/test/data/"
@@ -166,6 +170,58 @@ def export_capture_point(engine, runs):
                           float(constraint.cp_crossed), float(constraint.com_crossed))
 
 
+def export_orientation_reference(engine, states):
+    rng = np.random.default_rng(0)
+    with open(OUTPUT + "orientation_reference.txt", "w") as f:
+        write(f, 2 * len(states))
+        for rs in states:
+            engine.update(rs)
+            contacts = np.array([engine.frame_pos(*name.split()) for name in CONTACTS[1]])
+            random = rng.normal(size=4)
+            for points, quat in ((contacts, rs.epsilon), (rng.uniform(-0.3, 0.3, (4, 3)),
+                                                          random / np.linalg.norm(random))):
+                yaw = quat_to_euler(quat, order="xyzw")[2]
+                normal, _ = plane_normal(points)
+                write(f, len(points), points, quat, normal)
+                write(f, eps_reference(current_yaw=yaw, plane_normal=normal, current_epsilon=quat)[0])
+                write(f, eps_reference(current_yaw=yaw, current_epsilon=quat)[0])
+
+
+def export_swing_planner(engine, runs):
+    rng = np.random.default_rng(0)
+    with open(OUTPUT + "swing_planner.txt", "w") as f:
+        write(f, 2 * len(runs))
+        for side, states in runs.items():
+            names, free = (CONTACTS[5], ("FL", "RL")) if side == "CW" else (CONTACTS[6], ("FR", "RR"))
+
+            def planner_inputs(rs):
+                engine.update(rs)
+                return (np.array([engine.frame_pos(*name.split()) for name in names]),
+                        engine.frame_pos(free[0], "foot"), engine.frame_pos(free[1], "foot"))
+
+            def write_step(planner, contacts, front, rear, first):
+                planner.update_geometry(front, rear, contacts) if first else planner.update_endpoints(contacts)
+                ref_front, error_front = planner.get_front_ref(front)
+                ref_rear, error_rear = planner.get_rear_ref(rear)
+                write(f, len(contacts), contacts, front, rear, ref_front, ref_rear, error_front, error_rear)
+                return ref_front, ref_rear
+
+            # The recorded run
+            planner = SwingFootPlanner(N=20, dt=0.01, R=0.30)
+            write(f, len(states))
+            for i, rs in enumerate(states):
+                write_step(planner, *planner_inputs(rs), first=i == 0)
+
+            # Feet that follow the reference while the contacts move a little
+            planner = SwingFootPlanner(N=20, dt=0.01, R=0.30)
+            contacts, front, rear = planner_inputs(states[9])
+            write(f, 60)
+            for i in range(60):
+                moved = contacts + rng.uniform(-0.005, 0.005, contacts.shape)
+                ref_front, ref_rear = write_step(planner, moved, front, rear, first=i == 0)
+                front, rear = front + 0.1 * (ref_front[0] - front), rear + 0.1 * (ref_rear[0] - rear)
+
+
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
     runs = {side: record(engine, side) for side in ("CW", "CCW")}
@@ -181,6 +237,8 @@ def main():
     export_contacts(engine, states)
     export_calf_distances(engine, states)
     export_capture_point(engine, runs)
+    export_orientation_reference(engine, states)
+    export_swing_planner(engine, runs)
     print(f"{len(states)} states written to {OUTPUT}")
 
 

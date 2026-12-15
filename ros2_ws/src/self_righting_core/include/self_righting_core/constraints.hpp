@@ -8,8 +8,6 @@
 namespace self_righting
 {
 
-using Points = std::vector<Eigen::Vector3d>;
-
 // ---------------------------------------------------------------- CoM and CP
 
 // Region A * [x, y] <= b of the horizontal plane

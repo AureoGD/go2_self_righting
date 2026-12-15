@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -9,6 +10,7 @@ namespace self_righting
 
 using Vector12 = Eigen::Matrix<double, 12, 1>;
 using Matrix3x12 = Eigen::Matrix<double, 3, 12>;
+using Points = std::vector<Eigen::Vector3d>;
 
 // Unitree motor order. Every 12-vector is [FR, FL, RR, RL] x [hip, thigh, calf].
 enum Leg { FR, FL, RR, RL };

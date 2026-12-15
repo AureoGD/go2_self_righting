@@ -20,7 +20,9 @@ add_library(self_righting_core SHARED
   src/capture_point.cpp
   src/constraints.cpp
   src/gamma_builder.cpp
+  src/references.cpp
   src/robot_model.cpp
+  src/swing_planner.cpp
 )
 target_include_directories(self_righting_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -38,7 +40,7 @@ install(DIRECTORY include/ DESTINATION include)
 include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
-  foreach(test test_robot_model test_gamma_builder test_constraints)
+  foreach(test test_robot_model test_gamma_builder test_constraints test_references)
     add_executable(${test} test/${test}.cpp)
     target_link_libraries(${test} self_righting_core GTest::gtest_main)
     target_compile_definitions(${test} PRIVATE

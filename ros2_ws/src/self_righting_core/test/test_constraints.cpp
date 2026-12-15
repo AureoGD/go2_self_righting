@@ -11,18 +11,6 @@ using namespace self_righting;
 namespace
 {
 
-Points read_points(std::istream & in)
-{
-    int count = 0;
-    in >> count;
-    Points points(count);
-    for (Eigen::Vector3d & point : points)
-    {
-        point = read<3, 1>(in);
-    }
-    return points;
-}
-
 // Python may start the polygon at another corner, so each expected edge is
 // looked up among all the edges.
 void expect_same_edges(const HalfPlanes & actual, std::istream & in)

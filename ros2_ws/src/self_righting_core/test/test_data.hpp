@@ -37,6 +37,18 @@ inline RobotState read_state(std::istream & in)
     return state;
 }
 
+inline Points read_points(std::istream & in)
+{
+    int count = 0;
+    in >> count;
+    Points points(count);
+    for (Eigen::Vector3d & point : points)
+    {
+        point = read<3, 1>(in);
+    }
+    return points;
+}
+
 constexpr double TOLERANCE = 1e-9;
 
 template <typename A, typename B>
