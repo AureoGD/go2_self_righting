@@ -60,4 +60,22 @@ inline RecordedProblem read_problem(std::istream & in)
     return recorded;
 }
 
+// Cost of a solution, with the smallest slack that it needs
+inline double cost(const MpcProblem & p, const Eigen::MatrixXd & u)
+{
+    double total = 0.0;
+    Eigen::VectorXd s = p.s0;
+    for (int k = 0; k < u.rows(); ++k)
+    {
+        s = p.A * s + p.B * u.row(k).transpose();
+        const Eigen::VectorXd error = p.Cy * s - p.ref.row(k).transpose();
+        const Eigen::ArrayXd soft = p.C_soft * s;
+        const Eigen::ArrayXd slack =
+            (p.soft_min.array() - soft).max(soft - p.soft_max.array()).max(0.0);
+        total += error.dot(p.Q[k] * error) + u.row(k) * p.R[k] * u.row(k).transpose();
+        total += (slack * p.soft_weight.array()).sum();
+    }
+    return total;
+}
+
 }  // namespace self_righting

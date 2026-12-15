@@ -7,7 +7,6 @@ namespace
 {
 
 constexpr int HORIZON = 20;
-constexpr double JOINT_DAMPING = 0.1;  // Nm s/rad, friction of the joints
 
 }  // namespace
 

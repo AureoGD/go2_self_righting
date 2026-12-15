@@ -18,6 +18,8 @@ from control.self_righting.rgc_mpc_solution.constraints.chebyshev_center import 
 from control.self_righting.rgc_mpc_solution.constraints.pyramid_friction import pyramid_friction
 from control.self_righting.rgc_mpc_solution.constraints.self_collision import self_collision_constraints
 from control.self_righting.rgc_mpc_solution.constraints.support_polytope import support_polytope
+from control.self_righting.rgc_mpc_solution.modes.roll_ccw import RollCCW
+from control.self_righting.rgc_mpc_solution.modes.settle_ccw import SettleCCW
 from control.self_righting.rgc_mpc_solution.utils.build_gamma_star import (CONFIGS, FOOT, FROZEN, PIVOT,
                                                                             REFERENCE, GammaBuilder)
 from control.self_righting.rgc_mpc_solution.utils.epsilon_reference import eps_reference
@@ -246,6 +248,22 @@ def export_swing_planner(engine, runs):
                 front, rear = front + 0.1 * (ref_front[0] - front), rear + 0.1 * (ref_rear[0] - rear)
 
 
+def use_cw_values_in_ccw():
+    """The C++ modes use the values of the CW side on both sides. In Python two of
+    the CCW ones are different: the foot force limit of Roll and a weight of Settle."""
+    roll_init, settle_init = RollCCW.__init__, SettleCCW.__init__
+
+    def init_roll(self, *args, **kwargs):
+        roll_init(self, *args, **kwargs)
+        self.f_u[4] = 200
+
+    def init_settle(self, *args, **kwargs):
+        settle_init(self, *args, **kwargs)
+        self.wcs = np.tile(0.5 * np.repeat([5, 0.01, 5, 0.01], 5), self.N)
+
+    RollCCW.__init__, SettleCCW.__init__ = init_roll, init_settle
+
+
 def record_mpc_problems(problems):
     """From now on, add every QP that a mode solves to problems[mode], with its inputs."""
     solve_qp = HpipmSolverMixin.solve_qp
@@ -292,6 +310,7 @@ def export_modes(problems):
 
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
+    use_cw_values_in_ccw()
     problems = {}
     record_mpc_problems(problems)
     record_go_safe(engine)

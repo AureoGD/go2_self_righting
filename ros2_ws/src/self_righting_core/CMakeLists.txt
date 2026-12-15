@@ -27,10 +27,13 @@ add_library(self_righting_core SHARED
   src/constraints.cpp
   src/gamma_builder.cpp
   src/mode.cpp
+  src/modes/body_mode.cpp
   src/modes/go_safe.cpp
   src/modes/joint_mode.cpp
   src/modes/prepare.cpp
   src/modes/prone.cpp
+  src/modes/roll.cpp
+  src/modes/settle.cpp
   src/mpc_solver.cpp
   src/references.cpp
   src/robot_model.cpp
