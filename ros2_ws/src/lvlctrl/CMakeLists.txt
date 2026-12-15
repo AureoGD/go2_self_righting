@@ -9,6 +9,14 @@ find_package(ament_cmake REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
+
+# Find the system Boost before Pinocchio does: the pip one (cmeel) listed in
+# the CMAKE_PREFIX_PATH environment variable has no boost_system.
+set(Boost_NO_BOOST_CMAKE ON)
+set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH OFF)
+find_package(Boost REQUIRED COMPONENTS filesystem serialization system)
+set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH ON)
+
 find_package(pinocchio REQUIRED)
 find_package(realtime_tools REQUIRED)
 find_package(unitree_go REQUIRED)
