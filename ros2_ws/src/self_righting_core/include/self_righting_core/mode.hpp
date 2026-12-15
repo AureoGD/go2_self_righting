@@ -15,6 +15,9 @@ constexpr double JOINT_DAMPING = 0.1;    // Nm s/rad, friction of the joints
 // What the modes tell the FSM. Each mode fills in only its own part.
 struct ModeStatus
 {
+    // All modes: result of the MPC. FAILED means that q_ref did not change.
+    SolverStatus solver = SolverStatus::SOLVED;
+
     // Prepare: ground force on the shoulders of the pivot legs (N)
     Eigen::Vector3d front_shoulder_force = Eigen::Vector3d::Zero();
     Eigen::Vector3d rear_shoulder_force = Eigen::Vector3d::Zero();

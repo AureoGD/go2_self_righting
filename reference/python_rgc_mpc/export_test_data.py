@@ -62,8 +62,20 @@ def record_go_safe(engine):
         sim.simulation_loop(0 if tick < 100 else 1)
 
 
-def record(engine, side, every=20):
+def record(engine, side, every=20, commands=None):
+    """Runs a complete self-righting and returns some of its states. If commands is
+    a list, adds to it the inputs and outputs of the controller in every step."""
     sim = create_sim(engine, q0=[0.7, 1.4, -2.6, -0.7, 1.4, -2.6] * 2)
+    if commands is not None:
+        before_step = sim.controller.before_step
+
+        def step_and_record(state, action):
+            inputs = copy.deepcopy((state.robot, state.low_level.tau, state.low_level.qr))
+            before_step(state, action)
+            low_level = state.low_level
+            commands.append((*inputs, action, *copy.deepcopy((low_level.qr, low_level.Kp, low_level.Kd))))
+
+        sim.controller.before_step = step_and_record
     fsm = SelfRightingFSM(side)
     status = RobotStatus(sim.state, sim.controller.task_state, sim.torque_limits, sim.joint_limits)
 
@@ -308,6 +320,16 @@ def export_modes(problems):
                 write(f, tau, q_ref, U[0])
 
 
+def export_scheduler(commands):
+    with open(OUTPUT + "scheduler.txt", "w") as f:
+        write(f, len(commands))
+        for run in commands.values():
+            write(f, len(run), run[0][2])  # q_ref before the first step
+            for rs, tau, _, action, q_ref, kp, kd in run:
+                write_state(f, rs)
+                write(f, tau, action, q_ref, kp, kd)
+
+
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
     use_cw_values_in_ccw()
@@ -315,8 +337,10 @@ def main():
     record_mpc_problems(problems)
     record_go_safe(engine)
     runs = {}
+    commands = {}
     for side in ("CW", "CCW"):
-        runs[side] = record(engine, side)
+        commands[side] = []
+        runs[side] = record(engine, side, commands=commands[side])
         # StandUp has no side, but it keeps its first height: do not join two runs
         problems["StandUp" + side] = problems.pop("StandUp")
     states = runs["CW"] + runs["CCW"]
@@ -330,6 +354,7 @@ def main():
     export_swing_planner(engine, runs)
     export_mpc_problems(problems)
     export_modes(problems)
+    export_scheduler(commands)
     print(f"{len(states)} states written to {OUTPUT}")
 
 

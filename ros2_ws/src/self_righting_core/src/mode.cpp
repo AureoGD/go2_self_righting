@@ -30,6 +30,7 @@ Vector12 Mode::compute(const RobotModel & model, const RobotState & state, const
     {
         solution_ = solver_.solve(problem_);
     }
+    status_.solver = solution_.status;
     if (solution_.status == SolverStatus::FAILED)
     {
         return Vector12::Zero();
