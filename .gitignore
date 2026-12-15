@@ -1,0 +1,11 @@
+# Downloaded: see dependencies.repos
+/dependencies/
+
+# colcon output
+/ros2_ws/build/
+/ros2_ws/install/
+/ros2_ws/log/
+
+__pycache__/
+*.pyc
+.vscode/

@@ -1,0 +1,10 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 200
+
+    lvlctrl:
+      type: lvlctrl/LVLCTRLController
+
+lvlctrl:
+  ros__parameters:
+    urdf_path: "/home/CCT/9791086/unitree_sim/ros2_ws/src/unitree_description/urdf/go2.urdf"
