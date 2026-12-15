@@ -34,6 +34,8 @@ add_library(self_righting_core SHARED
   src/modes/prone.cpp
   src/modes/roll.cpp
   src/modes/settle.cpp
+  src/modes/stand_up.cpp
+  src/modes/swing.cpp
   src/mpc_solver.cpp
   src/references.cpp
   src/robot_model.cpp

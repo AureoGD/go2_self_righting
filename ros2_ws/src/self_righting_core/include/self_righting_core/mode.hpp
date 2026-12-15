@@ -1,5 +1,7 @@
 #pragma once
 
+#include <limits>
+
 #include "self_righting_core/mpc_solver.hpp"
 #include "self_righting_core/robot_model.hpp"
 #include "self_righting_core/types.hpp"
@@ -20,6 +22,12 @@ struct ModeStatus
     // Roll: the capture point and the CoM have passed over the shoulders
     bool cp_crossed = false;
     bool com_crossed = false;
+
+    // Swing: what the free feet still have to move (m). Infinite in other modes.
+    Eigen::Vector3d front_foot_error =
+        Eigen::Vector3d::Constant(std::numeric_limits<double>::infinity());
+    Eigen::Vector3d rear_foot_error =
+        Eigen::Vector3d::Constant(std::numeric_limits<double>::infinity());
 
     // Settle: normal of the plane of the contacts
     Eigen::Vector3d plane_normal = Eigen::Vector3d::UnitZ();

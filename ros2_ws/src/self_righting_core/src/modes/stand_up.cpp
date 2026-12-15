@@ -1,0 +1,100 @@
+#include "self_righting_core/modes/stand_up.hpp"
+
+#include <cmath>
+#include <limits>
+
+#include "self_righting_core/references.hpp"
+
+namespace self_righting
+{
+
+namespace
+{
+
+constexpr double INF = std::numeric_limits<double>::infinity();
+constexpr int HORIZON = 20;
+const double FRICTION = 0.8 / std::sqrt(2.0);
+constexpr double COM_HEIGHT = 0.18;  // m, above the feet
+constexpr double MIN_FORCE = 30.0;   // N, normal force of each foot
+constexpr double MAX_FORCE = 100.0;  // N
+
+// Hard constraints: q_ref, the CoM and the CP inside the hexagon, and the
+// friction and normal force of each foot
+constexpr int COM_AND_CP = 12;
+constexpr int FORCE = 24;
+constexpr int HARD = 44;
+
+}  // namespace
+
+StandUp::StandUp()
+: BodyMode(
+      HORIZON, BODY_STATES, HARD, 0,
+      {LegRole::FOOT, LegRole::FOOT, LegRole::FOOT, LegRole::FOOT})
+{
+    // Outputs: CoM position, orientation, CoM velocity and angular velocity
+    problem_.Cy.setZero(13, states_ + 12);
+    problem_.Cy.block<3, 3>(0, COM).setIdentity();
+    problem_.Cy.block<4, 4>(3, ORIENTATION).setIdentity();
+    problem_.Cy.block<3, 3>(7, COM_VELOCITY).setIdentity();
+    problem_.Cy.block<3, 3>(10, ANGULAR_VELOCITY).setIdentity();
+    problem_.ref.setZero(HORIZON, 13);
+
+    Eigen::VectorXd output_weight(13);
+    output_weight << 1.0, 1.0, 100.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5;
+    problem_.Q.assign(HORIZON, output_weight.asDiagonal());
+    output_weight.head<3>() << 0.1, 0.1, 10.0;
+    problem_.Q.back() = output_weight.asDiagonal();
+    problem_.R.assign(HORIZON, 10.0 * Eigen::MatrixXd::Identity(12, 12));
+    problem_.R.back() *= 10.0;
+
+    problem_.C_hard.topRightCorner<12, 12>().setIdentity();
+    for (const Leg leg : LEGS)
+    {
+        problem_.hard_min.segment<5>(FORCE + 5 * leg) << -INF, -INF, 0.0, 0.0, MIN_FORCE;
+        problem_.hard_max.segment<5>(FORCE + 5 * leg) << 0.0, 0.0, INF, INF, MAX_FORCE;
+    }
+}
+
+bool StandUp::build(const RobotModel & model, const RobotState & state, const Vector12 & q_ref)
+{
+    Points feet;
+    Eigen::Vector3d center = Eigen::Vector3d::Zero();
+    for (const Leg leg : LEGS)
+    {
+        feet.push_back(model.position(leg, Part::FOOT));
+        center += feet.back() / 4.0;
+    }
+
+    HalfPlanes hexagon;
+    if (!update_body(model, state, q_ref) || !support_hexagon(feet, hexagon))
+    {
+        return false;
+    }
+    set_dynamics(Ac_, Bc_);
+
+    // References
+    if (!started_)  // keeps the height reference of the first step
+    {
+        started_ = true;
+        problem_.ref.col(2).setConstant(center.z() + COM_HEIGHT);
+    }
+    problem_.ref.leftCols<2>().rowwise() = center.head<2>().transpose();
+    problem_.ref.middleCols<4>(3).rowwise() =
+        orientation_reference(state.orientation).coeffs().transpose();
+
+    // Hard constraints
+    problem_.hard_min.head<12>() = model.q_min();
+    problem_.hard_max.head<12>() = model.q_max();
+    limit_com_and_cp(COM_AND_CP, hexagon, pendulum_frequency(feet, model.com()));
+
+    const Eigen::MatrixXd force = -gamma_.torque_to_force * torque_matrix();  // 3 rows per leg
+    const std::vector<ContactFrame> frames = contact_frames(feet, model.base_rotation().col(0));
+    for (const Leg leg : LEGS)
+    {
+        problem_.C_hard.middleRows<5>(FORCE + 5 * leg) =
+            friction_pyramid(frames[leg], FRICTION) * force.middleRows<3>(3 * leg);
+    }
+    return true;
+}
+
+}  // namespace self_righting

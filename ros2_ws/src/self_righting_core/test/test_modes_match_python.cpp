@@ -8,12 +8,16 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <numeric>
+#include <stdexcept>
 
 #include "self_righting_core/modes/go_safe.hpp"
 #include "self_righting_core/modes/prepare.hpp"
 #include "self_righting_core/modes/prone.hpp"
 #include "self_righting_core/modes/roll.hpp"
 #include "self_righting_core/modes/settle.hpp"
+#include "self_righting_core/modes/stand_up.hpp"
+#include "self_righting_core/modes/swing.hpp"
 #include "test_problems.hpp"
 
 using namespace self_righting;
@@ -32,7 +36,10 @@ std::unique_ptr<Mode> create(const std::string & name)
     if (name == "RollCCW") return std::make_unique<Roll>(Side::CCW);
     if (name == "SettleCW") return std::make_unique<Settle>(Side::CW);
     if (name == "SettleCCW") return std::make_unique<Settle>(Side::CCW);
-    return nullptr;  // not written in C++ yet
+    if (name == "SwingLegCW") return std::make_unique<Swing>(Side::CW);
+    if (name == "SwingLegCCW") return std::make_unique<Swing>(Side::CCW);
+    if (name == "StandUpCW" || name == "StandUpCCW") return std::make_unique<StandUp>();
+    throw std::invalid_argument("Unknown mode " + name);
 }
 
 // Python keeps many matrices with 32 bits, so the numbers of a row have 6 to 7
@@ -63,33 +70,36 @@ void expect_same(const Eigen::MatrixXd & actual, const Eigen::MatrixXd & expecte
 }
 
 // The limits of the CoM can start at another corner of the support polygon. So
-// this compares the hard constraints sorted by their numbers.
-Eigen::MatrixXd sorted_hard_constraints(const MpcProblem & p)
+// the constraints, with one column per item, are sorted before comparing them.
+Eigen::MatrixXd sorted(const std::vector<Eigen::MatrixXd> & columns)
 {
-    std::vector<Eigen::RowVectorXd> rows;
-    for (int r = 0; r < p.C_hard.rows(); ++r)
+    Eigen::MatrixXd all(columns[0].rows(), 0);
+    for (const Eigen::MatrixXd & m : columns)
     {
-        Eigen::RowVectorXd row(p.C_hard.cols() + 2);
-        row << p.C_hard.row(r), p.hard_min[r], p.hard_max[r];
-        rows.push_back(row);
+        Eigen::MatrixXd joined(all.rows(), all.cols() + m.cols());
+        joined << all, m;
+        all = joined;
     }
-    std::sort(rows.begin(), rows.end(), [](const auto & a, const auto & b) {
-        for (int c = 0; c < a.size(); ++c)
+
+    std::vector<int> order(all.rows());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&all](int a, int b) {
+        for (int c = 0; c < all.cols(); ++c)
         {
-            if (a[c] != b[c] && !(std::abs(a[c] - b[c]) < 1e-4))
+            if (all(a, c) != all(b, c) && !(std::abs(all(a, c) - all(b, c)) < 1e-4))
             {
-                return a[c] < b[c];
+                return all(a, c) < all(b, c);
             }
         }
         return false;
     });
 
-    Eigen::MatrixXd sorted(p.C_hard.rows(), p.C_hard.cols() + 2);
-    for (int r = 0; r < sorted.rows(); ++r)
+    Eigen::MatrixXd result(all.rows(), all.cols());
+    for (int r = 0; r < all.rows(); ++r)
     {
-        sorted.row(r) = rows[r];
+        result.row(r) = all.row(order[r]);
     }
-    return sorted;
+    return result;
 }
 
 void expect_same_problem(const MpcProblem & actual, const MpcProblem & expected)
@@ -104,11 +114,13 @@ void expect_same_problem(const MpcProblem & actual, const MpcProblem & expected)
         expect_same(actual.Q[k], expected.Q[k], "Q");
         expect_same(actual.R[k], expected.R[k], "R");
     }
-    expect_same(sorted_hard_constraints(actual), sorted_hard_constraints(expected), "hard");
-    expect_same(actual.C_soft, expected.C_soft, "C_soft");
-    expect_same(actual.soft_min, expected.soft_min, "soft_min");
-    expect_same(actual.soft_max, expected.soft_max, "soft_max");
-    expect_same(actual.soft_weight, expected.soft_weight, "soft_weight");
+    expect_same(
+        sorted({actual.C_hard, actual.hard_min, actual.hard_max}),
+        sorted({expected.C_hard, expected.hard_min, expected.hard_max}), "hard constraints");
+    expect_same(
+        sorted({actual.C_soft, actual.soft_min, actual.soft_max, actual.soft_weight}),
+        sorted({expected.C_soft, expected.soft_min, expected.soft_max, expected.soft_weight}),
+        "soft constraints");
 }
 
 }  // namespace
@@ -149,10 +161,6 @@ TEST(Modes, MatchPython)
             state.torque = read<12, 1>(in);
             const Vector12 q_ref = read<12, 1>(in);
             const Vector12 expected = read<12, 1>(in);
-            if (!mode)
-            {
-                continue;
-            }
 
             model.update(state);
             const Vector12 change = mode->compute(model, state, q_ref);
@@ -172,18 +180,15 @@ TEST(Modes, MatchPython)
             }
             largest_error = std::max(largest_error, (change - expected).cwiseAbs().maxCoeff());
         }
-        if (mode)
-        {
-            EXPECT_EQ(problems_compared, 3) << name;
-            EXPECT_LT(cost_error, 1e-4) << name;
+        EXPECT_EQ(problems_compared, 3) << name;
+        EXPECT_LT(cost_error, 1e-4) << name;
 
-            // With the body model the optimum is flat: the 32-bit rounding alone
-            // changes the result of Python by up to 2e-3 rad, with the same cost.
-            const bool only_joints = dynamic_cast<JointMode *>(mode.get()) != nullptr;
-            EXPECT_LT(largest_error, only_joints ? 1e-5 : 3e-3) << name;
-            std::cout << name << ": " << steps << " steps, largest error " << largest_error << " rad, cost error "
-                      << cost_error << "\n";
-        }
+        // With the body model the optimum is flat: the 32-bit rounding alone
+        // changes the result of Python by up to 2e-3 rad, with the same cost.
+        const bool only_joints = dynamic_cast<JointMode *>(mode.get()) != nullptr;
+        EXPECT_LT(largest_error, only_joints ? 1e-5 : 3e-3) << name;
+        std::cout << name << ": " << steps << " steps, largest error " << largest_error << " rad, cost error "
+                  << cost_error << "\n";
     }
     ASSERT_TRUE(in) << "data file is shorter than expected";
 }

@@ -314,7 +314,11 @@ def main():
     problems = {}
     record_mpc_problems(problems)
     record_go_safe(engine)
-    runs = {side: record(engine, side) for side in ("CW", "CCW")}
+    runs = {}
+    for side in ("CW", "CCW"):
+        runs[side] = record(engine, side)
+        # StandUp has no side, but it keeps its first height: do not join two runs
+        problems["StandUp" + side] = problems.pop("StandUp")
     states = runs["CW"] + runs["CCW"]
 
     export_robot_model(engine, states)
