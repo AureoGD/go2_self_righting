@@ -63,7 +63,8 @@ class Go2Sim:
         # -------------------------------
         self.con_dt = con_dt
         self.dyn_dt = dyn_dt
-        self.n_substeps = int(self.con_dt / self.dyn_dt)
+        self.mj_model.opt.timestep = self.dyn_dt
+        self.n_substeps = round(self.con_dt / self.dyn_dt)
 
         # -------------------------------
         # LOW-LEVEL GAINS
