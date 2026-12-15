@@ -50,7 +50,7 @@ class SwingLegCW(BaseRGCController):
         self.A = np.zeros((self.nx, self.nx), dtype=np.float32)
         self.B = np.zeros((self.nx, self.nu), dtype=np.float32)
 
-        self.damping = 2
+        self.damping = 0.1
         self.Lambda = np.diag(self.Kp_vec / (self.Kd_vec + self.damping))
         self.Lambda[0:3, 0:3] = 0
         self.Lambda[6:9, 6:9] = 0

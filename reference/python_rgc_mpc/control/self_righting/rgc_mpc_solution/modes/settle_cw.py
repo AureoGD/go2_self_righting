@@ -42,7 +42,7 @@ class SettleCW(BaseRGCController):
         self.Ba = np.zeros((self.nx + self.nu, self.nu), dtype=np.float32)
         self.Cy = np.zeros((self.ny, self.nx + self.nu), dtype=np.float32)
 
-        self.damping = 2
+        self.damping = 0.1
         self.Lambda = np.diag(self.Kp_vec / (self.Kd_vec + self.damping))
         self.Lambda[0, 0] = 0
         self.Lambda[3:6, 3:6] = 0

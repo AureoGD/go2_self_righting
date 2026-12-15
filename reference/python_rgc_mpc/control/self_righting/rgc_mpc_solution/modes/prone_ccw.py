@@ -48,7 +48,7 @@ class ProneCCW(BaseRGCController):
         # Matrices inicialization
         # ----------------------------------------
 
-        self.damping = 2
+        self.damping = 0.1
         self.Lambda = np.diag(self.Kp_vec / (self.Kd_vec + self.damping))
 
         self.Aa[0:12, 0:12] = np.eye(12) + self.ts * -self.Lambda
