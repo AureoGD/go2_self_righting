@@ -71,6 +71,10 @@ class PrepareCCW(BaseRGCController):
         self.Cch[self.i_tau, :12] = -Ke
         self.Cch[self.i_tau, 12:] = Ke
 
+        # Torque of a leg pressed against the ground: it does not move, so
+        # tau = Kp (qr - q). Ke above is only valid for a leg moving freely.
+        self.L = np.hstack((-np.diag(self.Kp_vec), np.diag(self.Kp_vec)))
+
         # ----------------------------------------
         # Weights
         # ----------------------------------------
@@ -175,7 +179,7 @@ class PrepareCCW(BaseRGCController):
             self.fr_count += 1
 
         if self.fr_count > 5:
-            F = -J_inv @ self.Cch[15:18, :]
+            F = -J_inv @ self.L[3:6, :]
             Ccs[7, :] = F[2, :].copy()
             f_cte_l[0] = 30
             f_cte_u[0] = 35
@@ -186,7 +190,7 @@ class PrepareCCW(BaseRGCController):
         J_inv = np.linalg.pinv(J).T
         self.rs.force_shoulder[3] = -J_inv @ self.cs.tau[9:]
         if np.linalg.norm(self.rs.force_shoulder[3]) > 30:
-            F = -J_inv @ self.Cch[21:24, :]
+            F = -J_inv @ self.L[9:12, :]
             Ccs[8, :] = F[2, :].copy()
             f_cte_l[1] = 30
             f_cte_u[1] = 35
