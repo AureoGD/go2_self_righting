@@ -17,6 +17,8 @@ set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH ON)
 find_package(pinocchio REQUIRED)
 
 add_library(self_righting_core SHARED
+  src/capture_point.cpp
+  src/constraints.cpp
   src/gamma_builder.cpp
   src/robot_model.cpp
 )
@@ -36,7 +38,7 @@ install(DIRECTORY include/ DESTINATION include)
 include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
-  foreach(test test_robot_model test_gamma_builder)
+  foreach(test test_robot_model test_gamma_builder test_constraints)
     add_executable(${test} test/${test}.cpp)
     target_link_libraries(${test} self_righting_core GTest::gtest_main)
     target_compile_definitions(${test} PRIVATE

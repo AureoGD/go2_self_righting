@@ -12,6 +12,11 @@ import numpy as np
 import pinocchio as pin
 
 from control.self_righting.rgc_mpc_cpp import SchedulerRGCMPCHpipm
+from control.self_righting.rgc_mpc_solution.constraints.capture_point import CapturePointConstraint
+from control.self_righting.rgc_mpc_solution.constraints.chebyshev_center import ChebyshevCenterSolver
+from control.self_righting.rgc_mpc_solution.constraints.pyramid_friction import pyramid_friction
+from control.self_righting.rgc_mpc_solution.constraints.self_collision import self_collision_constraints
+from control.self_righting.rgc_mpc_solution.constraints.support_polytope import support_polytope
 from control.self_righting.rgc_mpc_solution.utils.build_gamma_star import (CONFIGS, FOOT, FROZEN, PIVOT,
                                                                             REFERENCE, GammaBuilder)
 from fsm.self_righting_fsm import RobotStatus, SelfRightingFSM
@@ -83,9 +88,88 @@ def export_gamma_builder(engine, states):
                 write(f, gamma_l, gamma_a, Sa, Jc, np.linalg.pinv(Jc.T))
 
 
+# Contacts of StandUp, Settle, Roll and Swing, in the order the modes use. The
+# CCW ones are the same with left and right swapped.
+CONTACTS = [
+    ["FR foot", "FL foot", "RR foot", "RL foot"],
+    ["FR thigh", "FL foot", "RR thigh", "RL foot"],
+    ["FR foot", "FL thigh", "RR foot", "RL thigh"],
+    ["RR thigh", "RR foot", "FR foot", "FR thigh", "RL foot"],
+    ["RL thigh", "RL foot", "FL foot", "FL thigh", "RR foot"],
+    ["FR foot", "FR thigh", "RR thigh", "RR foot"],
+    ["FL foot", "FL thigh", "RL thigh", "RL foot"],
+]
+
+
+def export_contacts(engine, states):
+    with open(OUTPUT + "contacts.txt", "w") as f:
+        write(f, len(states) * len(CONTACTS))
+        for rs in states:
+            engine.update(rs)
+            for names in CONTACTS:
+                contacts = np.array([engine.frame_pos(*name.split()) for name in names])
+                forward = engine.get_base_rot_mtx()[:, 0]
+                write(f, len(contacts), contacts, forward)
+
+                A, b, _ = support_polytope(contacts)
+                edges = np.isfinite(b)
+                write(f, edges.sum(), np.c_[A, b][edges])
+                _, _, A, b = ChebyshevCenterSolver.solve(contacts)
+                write(f, np.c_[A, b])
+                C, _, _, _ = pyramid_friction(contacts, 0.8 / np.sqrt(2), R=forward)
+                for i in range(len(contacts)):
+                    write(f, C[5 * i:5 * i + 5, 3 * i:3 * i + 3])
+
+
+def export_calf_distances(engine, states):
+    # Random legs as well: in the recorded ones the calves are far apart.
+    rng = np.random.default_rng(0)
+    limits = engine.get_joint_limits()
+    states = copy.deepcopy(states)
+    for rs in copy.deepcopy(states):
+        rs.q = rng.uniform(limits[:, 0], limits[:, 1])
+        states.append(rs)
+
+    pairs = [(a, b) for i, a in enumerate(LEGS) for b in LEGS[i + 1:]]
+    with open(OUTPUT + "calf_distances.txt", "w") as f:
+        write(f, len(states))
+        for rs in states:
+            engine.update(rs)
+            jacobian, minus_distance = self_collision_constraints(engine, pairs, radius=0, d_safe=0)
+            write_state(f, rs)
+            write(f, jacobian, -minus_distance)
+
+
+def export_capture_point(engine, runs):
+    rng = np.random.default_rng(0)
+    with open(OUTPUT + "capture_point.txt", "w") as f:
+        write(f, 2 * len(runs))
+        for side, states in runs.items():
+            legs = ("FR", "RR") if side == "CW" else ("FL", "RL")
+            steps = []
+            for rs in states:
+                engine.update(rs)
+                steps.append([*(engine.frame_pos(leg, "thigh") for leg in legs), engine.com(), engine.vcom()])
+
+            # Also move the CoM back and forth over the axis, to test the crossings
+            front, rear = np.array([0.19, 0.11, 0.07]), np.array([-0.2, 0.13, 0.07])
+            noisy = [[front, rear, np.array([0, 0.12 + rng.uniform(-0.006, 0.006), 0.15]),
+                      rng.uniform(-0.05, 0.05, 3)] for _ in range(60)]
+
+            for sequence in (steps, noisy):
+                constraint = CapturePointConstraint(side)
+                write(f, [0 if side == "CW" else 1, len(sequence)])
+                for front, rear, com, vcom in sequence:
+                    constraint.update_geometry(front, rear, com)
+                    constraint.update_crossings(constraint.capture_point(com, vcom), com)
+                    write(f, front, rear, com, vcom, *constraint.constraint_row(),
+                          float(constraint.cp_crossed), float(constraint.com_crossed))
+
+
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
-    states = record(engine, "CW") + record(engine, "CCW")
+    runs = {side: record(engine, side) for side in ("CW", "CCW")}
+    states = runs["CW"] + runs["CCW"]
 
     for rs in states:
         # Go2Sim rotates this velocity with MuJoCo's xmat, which is one physics
@@ -94,6 +178,9 @@ def main():
 
     export_robot_model(engine, states)
     export_gamma_builder(engine, states)
+    export_contacts(engine, states)
+    export_calf_distances(engine, states)
+    export_capture_point(engine, runs)
     print(f"{len(states)} states written to {OUTPUT}")
 
 

@@ -16,6 +16,9 @@ constexpr std::array<Leg, 4> LEGS = {FR, FL, RR, RL};
 
 enum class Part { HIP, THIGH, CALF, FOOT };
 
+// Direction of the self-righting. CW rolls over the right legs, CCW over the left.
+enum class Side { CW, CCW };
+
 // Measured or estimated state. Vectors are in the world frame.
 struct RobotState
 {
