@@ -1,5 +1,8 @@
 """Run the Python controller on recorded fallen poses and count the successes.
 
+Build the HPIPM solver once, then run:
+
+    PYTHON=~/mujoco_sr/.venv/bin/python control/self_righting/rgc_mpc_cpp/build.sh
     ~/mujoco_sr/.venv/bin/python run_tests.py [--ics 40] [--friction 0.6]
 """
 import os
@@ -15,7 +18,7 @@ import mujoco
 import numpy as np
 import pinocchio as pin
 
-from control.self_righting.rgc_mpc_solution.rgc_scheduler import SchedulerRGCMPC
+from control.self_righting.rgc_mpc_cpp import SchedulerRGCMPCHpipm
 from fsm.self_righting_fsm import Controller, RobotStatus, SelfRightingFSM
 from sim.engine.pinocchio_engine import PinocchioEngine
 from sim.go2_sim import Go2Sim
@@ -32,7 +35,7 @@ def run(ic, friction=None):
         model.geom_friction[:, 0] = friction
     data = mujoco.MjData(model)
 
-    sim = Go2Sim(model, data, controller=SchedulerRGCMPC(pin_engine=engine), pin_engine=engine)
+    sim = Go2Sim(model, data, controller=SchedulerRGCMPCHpipm(pin_engine=engine), pin_engine=engine)
     sim.debug_viz = None
     sim.reset_robot_pose(b0=[0, 0, 0.3], r0=[np.pi, 0, ic["yaw"]], q0=ic["q0"])
 
