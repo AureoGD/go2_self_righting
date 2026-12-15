@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>self_righting_core</name>
+  <version>0.0.1</version>
+  <description>RGC-MPC self-righting controller for the Unitree Go2. Plain C++ library, no ROS.</description>
+
+  <maintainer email="aureogd@gmail.com">AureoGD</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>eigen</depend>
+  <!-- Pinocchio 3 is installed in /usr/local, not through rosdep. -->
+  <test_depend>libgtest-dev</test_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>

@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.16)
+project(self_righting_core CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+add_compile_options(-Wall -Wextra)
+
+# Find the system Boost before Pinocchio does: the pip one (cmeel) listed in
+# the CMAKE_PREFIX_PATH environment variable has no boost_system.
+set(Boost_NO_BOOST_CMAKE ON)
+set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH OFF)
+find_package(Boost REQUIRED COMPONENTS filesystem serialization system)
+set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH ON)
+find_package(pinocchio REQUIRED)
+
+add_library(self_righting_core SHARED
+  src/robot_model.cpp
+)
+target_include_directories(self_righting_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(self_righting_core PUBLIC pinocchio::pinocchio)
+# Compile Pinocchio's algorithms here, with our optimisation flags, instead of
+# using the ones in libpinocchio_default.so. The one in /usr/local was built
+# without optimisation: RobotModel::update() took 1.6 ms instead of some us.
+target_compile_options(self_righting_core PRIVATE -UPINOCCHIO_ENABLE_TEMPLATE_INSTANTIATION)
+
+install(TARGETS self_righting_core LIBRARY DESTINATION lib)
+install(DIRECTORY include/ DESTINATION include)
+
+include(CTest)
+if(BUILD_TESTING)
+  find_package(GTest REQUIRED)
+  add_executable(test_robot_model test/test_robot_model.cpp)
+  target_link_libraries(test_robot_model self_righting_core GTest::gtest_main)
+  target_compile_definitions(test_robot_model PRIVATE
+    DATA_FILE="${CMAKE_CURRENT_SOURCE_DIR}/test/data/robot_model.txt"
+    URDF_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../unitree_description/urdf/go2.urdf"
+  )
+  add_test(NAME test_robot_model COMMAND test_robot_model)
+endif()
