@@ -8,6 +8,7 @@
   <license>Apache-2.0</license>
 
   <buildtool_depend>cmake</buildtool_depend>
+  <depend>go2_state_estimator</depend>
   <depend>self_righting_fsm</depend>
 
   <export>

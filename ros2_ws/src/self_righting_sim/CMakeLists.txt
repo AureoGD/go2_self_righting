@@ -18,12 +18,13 @@ if(NOT MUJOCO_LIBRARY)
   return()
 endif()
 
+find_package(go2_state_estimator REQUIRED)
 find_package(self_righting_fsm REQUIRED)
 find_package(Threads REQUIRED)
 
 add_executable(run_tests src/run_tests.cpp src/go2_sim.cpp)
 target_include_directories(run_tests PRIVATE "${MUJOCO_DIR}/include")
-target_link_libraries(run_tests self_righting_fsm "${MUJOCO_LIBRARY}" Threads::Threads)
+target_link_libraries(run_tests go2_state_estimator self_righting_fsm "${MUJOCO_LIBRARY}" Threads::Threads)
 target_compile_definitions(run_tests PRIVATE
   SCENE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../../../reference/python_rgc_mpc/sim/assets/unitree_go2/scene.xml"
   URDF_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../unitree_description/urdf/go2.urdf"
@@ -35,4 +36,5 @@ include(CTest)
 if(BUILD_TESTING)
   add_test(NAME stands_up COMMAND run_tests --poses 12)
   add_test(NAME stands_up_low_friction COMMAND run_tests --poses 12 --friction 0.4)
+  add_test(NAME stands_up_with_estimator COMMAND run_tests --poses 12 --friction 0.6 --estimator 1 --noise 1)
 endif()

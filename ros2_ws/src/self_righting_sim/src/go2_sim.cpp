@@ -11,6 +11,17 @@ namespace
 
 constexpr double PHYSICS_PERIOD = 0.001;  // s
 constexpr int FALL_STEPS = 100;           // of physics
+constexpr int SENSOR_STEPS = 2;           // of physics, SENSOR_PERIOD
+
+// Standard deviation of the noise of the sensors. Guesses, to be measured.
+constexpr double TILT_NOISE = 0.01;          // rad, constant in a test
+constexpr double GYROSCOPE_NOISE = 0.02;     // rad/s
+constexpr double GYROSCOPE_BIAS = 0.01;      // rad/s
+constexpr double ACCELEROMETER_NOISE = 0.2;  // m/s^2
+constexpr double ACCELEROMETER_BIAS = 0.1;   // m/s^2
+constexpr double POSITION_NOISE = 0.001;     // rad
+constexpr double VELOCITY_NOISE = 0.05;      // rad/s
+constexpr double TORQUE_NOISE = 0.3;         // Nm
 
 // Position of the parts of MuJoCo's qpos and qvel
 constexpr int QPOS_JOINTS = 7;
@@ -49,6 +60,11 @@ Go2Sim::Go2Sim(const std::string & scene, const std::string & urdf, double frict
         {
             throw std::runtime_error(scene + " has no foot geom " + names[leg]);
         }
+    }
+    imu_site_ = mj_name2id(model_.get(), mjOBJ_SITE, "imu");
+    if (imu_site_ < 0)
+    {
+        throw std::runtime_error(scene + " has no imu site");
     }
     data_.reset(mj_makeData(model_.get()));
 }
@@ -98,6 +114,80 @@ void Go2Sim::physics_step(const JointCommand & command)
     const Vector12 & limit = robot_model_.torque_max();
     Eigen::Map<Vector12>(data_->ctrl) = torque_.cwiseMax(-limit).cwiseMin(limit);
     mj_step(model_.get(), data_.get());
+
+    ++steps_;
+    if (on_sensors_ && steps_ % SENSOR_STEPS == 0)
+    {
+        on_sensors_(read_sensors());
+    }
+}
+
+void Go2Sim::set_noise(double scale, unsigned seed)
+{
+    noise_ = scale;
+    random_.seed(seed);
+    std::normal_distribution<double> normal;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        accelerometer_bias_[axis] = scale * ACCELEROMETER_BIAS * normal(random_);
+        gyroscope_bias_[axis] = scale * GYROSCOPE_BIAS * normal(random_);
+        tilt_error_[axis] = scale * TILT_NOISE * normal(random_);
+    }
+}
+
+SensorData Go2Sim::read_sensors()
+{
+    // The "acceleration" of MuJoCo has gravity, like an accelerometer
+    mj_rnePostConstraint(model_.get(), data_.get());
+    double acceleration[6];  // angular, linear
+    mj_objectAcceleration(model_.get(), data_.get(), mjOBJ_SITE, imu_site_, acceleration, 1);
+
+    std::normal_distribution<double> normal;
+    const auto noisy = [&](auto vector, double deviation) {
+        for (double & value : vector)
+        {
+            value += noise_ * deviation * normal(random_);
+        }
+        return vector;
+    };
+
+    const RobotState exact = state();
+    const Vector12 torque = Eigen::Map<const Vector12>(data_->ctrl);
+    const Eigen::Vector3d gyroscope = Eigen::Map<const Eigen::Vector3d>(data_->qvel + 3);
+    const Eigen::Vector3d accelerometer = Eigen::Map<const Eigen::Vector3d>(acceleration + 3);
+
+    SensorData sensors;
+    const double tilt = tilt_error_.norm();
+    sensors.orientation = exact.orientation;
+    if (tilt > 0.0)
+    {
+        sensors.orientation = Eigen::AngleAxisd(tilt, tilt_error_ / tilt) * exact.orientation;
+    }
+    sensors.gyroscope = noisy(gyroscope, GYROSCOPE_NOISE) + gyroscope_bias_;
+    sensors.accelerometer = noisy(accelerometer, ACCELEROMETER_NOISE) + accelerometer_bias_;
+    sensors.q = noisy(exact.q, POSITION_NOISE);
+    sensors.dq = noisy(exact.dq, VELOCITY_NOISE);
+    sensors.torque = noisy(torque, TORQUE_NOISE);
+    return sensors;
+}
+
+std::array<double, 4> Go2Sim::foot_forces() const
+{
+    std::array<double, 4> forces{};
+    for (int i = 0; i < data_->ncon; ++i)
+    {
+        const mjContact & contact = data_->contact[i];
+        double force[6];
+        mj_contactForce(model_.get(), data_.get(), i, force);
+        for (const Leg leg : LEGS)
+        {
+            if (contact.geom[0] == foot_geoms_[leg] || contact.geom[1] == foot_geoms_[leg])
+            {
+                forces[leg] += std::abs(contact.frame[2]) * force[0];
+            }
+        }
+    }
+    return forces;
 }
 
 RobotState Go2Sim::state() const

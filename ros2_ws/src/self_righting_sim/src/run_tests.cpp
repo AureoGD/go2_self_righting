@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <fstream>
 #include <iostream>
@@ -25,16 +26,56 @@ constexpr int MAX_STEPS = 1200;
 constexpr int SETTLE_STEPS = 100;  // the robot falls and settles before the FSM starts
 
 const char * USAGE =
-    "usage: run_tests [--poses N] [--friction F] [--pose I]\n"
+    "usage: run_tests [--poses N] [--friction F] [--pose I] [--estimator 1] [--noise S]\n"
     "  --poses N     run N of the poses, equally spaced (default: 40)\n"
     "  --pose I      run only pose I and print every change of mode\n"
-    "  --friction F  of everything (default: the values of the scene)\n";
+    "  --friction F  of everything (default: the values of the scene)\n"
+    "  --estimator 1 control with the estimated state instead of the exact one\n"
+    "  --noise S     of the sensors. 1: what we expect from the robot (default: 0)\n";
 
 struct Options
 {
     int poses = 40;
     int pose = -1;
     double friction = -1.0;
+    bool estimator = false;
+    double noise = 0.0;
+};
+
+// Errors of the estimator from the first step of the FSM to the end
+struct Errors
+{
+    int steps = 0;
+    double height = 0.0;       // m, sum of squares
+    double velocity = 0.0;     // m/s, sum of squares
+    double max_velocity = 0.0;
+    int missed_contacts = 0;   // feet with force and without estimated contact
+    int false_contacts = 0;
+
+    void add(const Go2Sim & sim, const RobotState & exact, const RobotState & estimated)
+    {
+        ++steps;
+        const double error = (estimated.base_velocity - exact.base_velocity).norm();
+        height += std::pow(estimated.base_position.z() - (exact.base_position.z() - FLOOR_HEIGHT), 2);
+        velocity += error * error;
+        max_velocity = std::max(max_velocity, error);
+        const std::array<double, 4> forces = sim.foot_forces();
+        for (const Leg leg : LEGS)
+        {
+            missed_contacts += forces[leg] > 20.0 && !estimated.foot_contact[leg];
+            false_contacts += forces[leg] == 0.0 && estimated.foot_contact[leg];
+        }
+    }
+
+    void add(const Errors & other)
+    {
+        steps += other.steps;
+        height += other.height;
+        velocity += other.velocity;
+        max_velocity = std::max(max_velocity, other.max_velocity);
+        missed_contacts += other.missed_contacts;
+        false_contacts += other.false_contacts;
+    }
 };
 
 struct Result
@@ -43,6 +84,7 @@ struct Result
     double time = 0.0;  // s, simulated
     ModeId last_mode = ModeId::HOLD;
     int failed_mpcs = 0;
+    std::map<ModeId, Errors> errors;  // of the estimator
     std::string error;
 };
 
@@ -60,6 +102,8 @@ Options read_options(int argc, char ** argv)
         if (name == "--poses") options.poses = std::stoi(value);
         else if (name == "--pose") options.pose = std::stoi(value);
         else if (name == "--friction") options.friction = std::stod(value);
+        else if (name == "--estimator") options.estimator = std::stoi(value) != 0;
+        else if (name == "--noise") options.noise = std::stod(value);
         else throw std::invalid_argument("unknown option " + name);
     }
     return options;
@@ -89,9 +133,13 @@ std::vector<StartPose> read_poses()
     return poses;
 }
 
-Result run(const StartPose & pose, double friction, bool print)
+Result run(const StartPose & pose, unsigned seed, const Options & options)
 {
-    Go2Sim sim(SCENE_FILE, URDF_FILE, friction);
+    const bool print = options.pose >= 0;
+    Go2Sim sim(SCENE_FILE, URDF_FILE, options.friction);
+    StateEstimator estimator(URDF_FILE);
+    sim.set_noise(options.noise, seed);
+    sim.on_sensors([&](const SensorData & sensors) { estimator.update(sensors, SENSOR_PERIOD); });
     Scheduler scheduler(URDF_FILE);
     SelfRightingFsm fsm;
     Result result;
@@ -102,7 +150,8 @@ Result run(const StartPose & pose, double friction, bool print)
 
     for (int step = 0; step < MAX_STEPS && !fsm.finished(); ++step)
     {
-        const RobotState state = sim.state();
+        const RobotState exact = sim.state();
+        const RobotState state = options.estimator ? estimator.state() : exact;
         if (step >= SETTLE_STEPS)
         {
             const ModeId before = fsm.mode();
@@ -112,6 +161,10 @@ Result run(const StartPose & pose, double friction, bool print)
                 std::cout << sim.time() - start << " s: mode " << static_cast<int>(fsm.mode())
                           << "\n";
             }
+        }
+        if (step >= SETTLE_STEPS)
+        {
+            result.errors[fsm.mode()].add(sim, exact, estimator.state());
         }
         sim.step(scheduler.step(state, fsm.mode()));
 
@@ -128,7 +181,7 @@ Result run(const StartPose & pose, double friction, bool print)
 }
 
 // Runs all poses, one thread per processor
-std::vector<Result> run_all(const std::vector<StartPose> & poses, double friction, bool print)
+std::vector<Result> run_all(const std::vector<StartPose> & poses, const Options & options)
 {
     std::vector<Result> results(poses.size());
     std::atomic<std::size_t> next{0};
@@ -138,7 +191,7 @@ std::vector<Result> run_all(const std::vector<StartPose> & poses, double frictio
         {
             try
             {
-                results[i] = run(poses[i], friction, print);
+                results[i] = run(poses[i], static_cast<unsigned>(i), options);
             }
             catch (const std::exception & error)
             {
@@ -188,7 +241,7 @@ try
         poses.push_back(all.at(i));
     }
 
-    const std::vector<Result> results = run_all(poses, options.friction, options.pose >= 0);
+    const std::vector<Result> results = run_all(poses, options);
 
     std::vector<double> times;
     std::map<int, std::vector<int>> stuck;  // poses that failed in each mode
@@ -231,6 +284,24 @@ try
                   << " s";
     }
     std::cout << "\nMPCs without solution: " << failed_mpcs << "\n";
+
+    std::map<ModeId, Errors> errors;
+    for (const Result & result : results)
+    {
+        for (const auto & [mode, error] : result.errors)
+        {
+            errors[mode].add(error);
+        }
+    }
+    std::cout << "estimator, RMS errors:\n";
+    for (const auto & [mode, error] : errors)
+    {
+        std::printf("  mode %2d: height %4.1f mm, velocity %4.1f cm/s (max %3.0f), feet: "
+                    "missed %.1f%%, false %.1f%%\n",
+            static_cast<int>(mode), 1e3 * std::sqrt(error.height / error.steps),
+            1e2 * std::sqrt(error.velocity / error.steps), 1e2 * error.max_velocity,
+            25.0 * error.missed_contacts / error.steps, 25.0 * error.false_contacts / error.steps);
+    }
     return !results.empty() && times.size() == results.size() ? 0 : 1;
 }
 catch (const std::exception & error)

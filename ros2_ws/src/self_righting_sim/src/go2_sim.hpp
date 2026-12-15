@@ -1,11 +1,14 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <memory>
+#include <random>
 #include <string>
 
 #include <mujoco/mujoco.h>
 
+#include "go2_state_estimator/state_estimator.hpp"
 #include "self_righting_core/scheduler.hpp"
 
 namespace self_righting
@@ -18,6 +21,9 @@ struct StartPose
     Vector12 q;
 };
 
+constexpr double FLOOR_HEIGHT = 0.025;   // m, in the scene of the Python simulator
+constexpr double SENSOR_PERIOD = 0.002;  // s, of /lowstate
+
 // The Go2 in MuJoCo with the joint PD of lvlctrl, with the same timing as the
 // Python simulator: physics and PD at 1 kHz, gravity torque at 100 Hz.
 class Go2Sim
@@ -25,6 +31,12 @@ class Go2Sim
 public:
     // A negative friction keeps the values of the scene
     Go2Sim(const std::string & scene, const std::string & urdf, double friction);
+
+    // Called with every new measurement, every SENSOR_PERIOD
+    void on_sensors(std::function<void(const SensorData &)> function) { on_sensors_ = function; }
+
+    // Noise of the sensors. 0: none, 1: what we expect from the robot
+    void set_noise(double scale, unsigned seed);
 
     // Puts the robot in the pose and lets it fall for 0.1 s
     void reset(const StartPose & pose);
@@ -36,15 +48,28 @@ public:
     // before its limit, as in Python.
     RobotState state() const;
 
+    // Vertical force of the floor on each foot (N), in Leg order
+    std::array<double, 4> foot_forces() const;
+
     bool upright() const;
     double time() const { return data_->time; }
 
 private:
     void physics_step(const JointCommand & command);
+    SensorData read_sensors();
 
     std::unique_ptr<mjModel, decltype(&mj_deleteModel)> model_{nullptr, mj_deleteModel};
     std::unique_ptr<mjData, decltype(&mj_deleteData)> data_{nullptr, mj_deleteData};
     std::array<int, 4> foot_geoms_{};
+    int imu_site_{-1};
+    int steps_{0};  // of physics
+    std::function<void(const SensorData &)> on_sensors_;
+
+    std::mt19937 random_;
+    double noise_{0.0};
+    Eigen::Vector3d accelerometer_bias_ = Eigen::Vector3d::Zero();
+    Eigen::Vector3d tilt_error_ = Eigen::Vector3d::Zero();  // rotation, world frame
+    Eigen::Vector3d gyroscope_bias_ = Eigen::Vector3d::Zero();
 
     RobotModel robot_model_;  // for the gravity torque
     Vector12 gravity_ = Vector12::Zero();
