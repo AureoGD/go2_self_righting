@@ -21,6 +21,22 @@ enum class Part { HIP, THIGH, CALF, FOOT };
 // Direction of the self-righting. CW rolls over the right legs, CCW over the left.
 enum class Side { CW, CCW };
 
+// The legs by what they do: the robot rolls over the shoulders of the two pivot
+// legs, while the other two are free.
+struct SideLegs
+{
+    Leg pivot_front;
+    Leg pivot_rear;
+    Leg free_front;
+    Leg free_rear;
+    double hip_sign;  // hip angles of CW times this
+};
+
+inline SideLegs side_legs(Side side)
+{
+    return side == Side::CW ? SideLegs{FR, RR, FL, RL, 1.0} : SideLegs{FL, RL, FR, RR, -1.0};
+}
+
 // Measured or estimated state. Vectors are in the world frame.
 struct RobotState
 {
@@ -31,6 +47,7 @@ struct RobotState
 
     Vector12 q = Vector12::Zero();
     Vector12 dq = Vector12::Zero();
+    Vector12 torque = Vector12::Zero();
 };
 
 }  // namespace self_righting

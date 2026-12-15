@@ -9,6 +9,17 @@ namespace self_righting
 
 constexpr double CONTROL_PERIOD = 0.01;  // s
 
+// What the modes tell the FSM. Each mode fills in only its own part.
+struct ModeStatus
+{
+    // Prepare: ground force on the shoulders of the pivot legs (N)
+    Eigen::Vector3d front_shoulder_force = Eigen::Vector3d::Zero();
+    Eigen::Vector3d rear_shoulder_force = Eigen::Vector3d::Zero();
+
+    // Prone: the legs are in their final position
+    bool prone_finished = false;
+};
+
 // Base class of the modes (Prepare, Roll, Swing, ...). A mode fills in its MPC
 // problem and this class solves it.
 //
@@ -27,6 +38,7 @@ public:
     const Vector12 & kp() const { return kp_; }
     const Vector12 & kd() const { return kd_; }
 
+    const ModeStatus & status() const { return status_; }
     const MpcProblem & problem() const { return problem_; }
     const MpcSolution & solution() const { return solution_; }
 
@@ -49,6 +61,7 @@ protected:
     Vector12 kd_ = Vector12::Constant(3.0);
 
     MpcProblem problem_;
+    ModeStatus status_;
 
 private:
     MpcSolver solver_;

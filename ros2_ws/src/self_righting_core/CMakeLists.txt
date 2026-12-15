@@ -27,6 +27,10 @@ add_library(self_righting_core SHARED
   src/constraints.cpp
   src/gamma_builder.cpp
   src/mode.cpp
+  src/modes/go_safe.cpp
+  src/modes/joint_mode.cpp
+  src/modes/prepare.cpp
+  src/modes/prone.cpp
   src/mpc_solver.cpp
   src/references.cpp
   src/robot_model.cpp
@@ -53,7 +57,7 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   foreach(test test_robot_model test_gamma_builder test_constraints test_references
-      test_mpc_solver test_mode)
+      test_mpc_solver test_mode test_modes_match_python)
     add_executable(${test} test/${test}.cpp)
     target_link_libraries(${test} self_righting_core GTest::gtest_main)
     target_compile_definitions(${test} PRIVATE

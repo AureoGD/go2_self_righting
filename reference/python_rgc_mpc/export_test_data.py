@@ -34,11 +34,34 @@ LEGS = ["FR", "FL", "RR", "RL"]
 PARTS = ["hip", "thigh", "calf", "foot"]
 
 
-def record(engine, side, every=20):
+class ConsistentSim(Go2Sim):
+    """Go2Sim rotates the base velocity with MuJoCo's xmat, which is one physics
+    step (1 ms) older than the quaternion. This one uses the quaternion."""
+
+    def _update_robot_state_from_mujoco(self):
+        super()._update_robot_state_from_mujoco()
+        rotation = pin.Quaternion(self.rs.epsilon).matrix()
+        self.rs.b_vel_b = rotation.T @ self.rs.b_vel
+        self.rs.omega = rotation @ self.rs.omega_b
+
+
+def create_sim(engine, q0):
     model = mujoco.MjModel.from_xml_path(ASSETS + "scene.xml")
-    sim = Go2Sim(model, mujoco.MjData(model), SchedulerRGCMPCHpipm(pin_engine=engine), engine)
+    sim = ConsistentSim(model, mujoco.MjData(model), SchedulerRGCMPCHpipm(pin_engine=engine), engine)
     sim.debug_viz = None
-    sim.reset_robot_pose(b0=[0, 0, 0.3], r0=[np.pi, 0, 0.3], q0=[0.7, 1.4, -2.6, -0.7, 1.4, -2.6] * 2)
+    sim.reset_robot_pose(b0=[0, 0, 0.3], r0=[np.pi, 0, 0.3], q0=q0)
+    return sim
+
+
+def record_go_safe(engine):
+    # In the complete runs the legs are already in the safe position.
+    sim = create_sim(engine, q0=[0.2, 2.5, -1.2, -0.1, 0.5, -1.5, -0.4, 1.0, -1.0, 0.3, 3.0, -1.8])
+    for tick in range(200):
+        sim.simulation_loop(0 if tick < 100 else 1)
+
+
+def record(engine, side, every=20):
+    sim = create_sim(engine, q0=[0.7, 1.4, -2.6, -0.7, 1.4, -2.6] * 2)
     fsm = SelfRightingFSM(side)
     status = RobotStatus(sim.state, sim.controller.task_state, sim.torque_limits, sim.joint_limits)
 
@@ -224,13 +247,14 @@ def export_swing_planner(engine, runs):
 
 
 def record_mpc_problems(problems):
-    """From now on, add every QP that a mode solves to problems[mode]."""
+    """From now on, add every QP that a mode solves to problems[mode], with its inputs."""
     solve_qp = HpipmSolverMixin.solve_qp
 
     def solve_and_record(mode):
         result = solve_qp(mode)
         name = mode.python_mode.__name__
-        problems.setdefault(name, []).append((copy.deepcopy(mode._hp_args), mode.nch, result.hpipm["U"].copy()))
+        inputs = copy.deepcopy((mode.rs, mode.cs.tau, mode.cs.qr))
+        problems.setdefault(name, []).append((copy.deepcopy(mode._hp_args), mode.nch, result.hpipm["U"].copy(), inputs))
         return result
 
     HpipmSolverMixin.solve_qp = solve_and_record
@@ -242,7 +266,7 @@ def export_mpc_problems(problems):
         write(f, 3 * len(problems))
         for name, recorded in problems.items():
             for i in (0, len(recorded) // 2, len(recorded) - 1):
-                qp, hard, U = recorded[i]
+                qp, hard, U, _ = recorded[i]
                 N, (ny, ns) = len(qp["ref"]), (len(qp["Cy"]), qp["C"].shape[0] - hard)
                 f.write(f"{name}_{i} {N} {len(qp['A'])} {qp['B'].shape[1]} {hard} {ns} {ny}\n")
                 write(f, qp["A"], qp["B"], qp["x0"], qp["Cy"], qp["ref"])
@@ -256,17 +280,23 @@ def export_mpc_problems(problems):
                 write(f, C[hard:], qp["lg"][0, hard:], qp["ug"][0, hard:], qp["zl"][0], U)
 
 
+def export_modes(problems):
+    with open(OUTPUT + "modes.txt", "w") as f:
+        write(f, len(problems))
+        for name, recorded in problems.items():
+            f.write(f"{name} {len(recorded)}\n")
+            for _, _, U, (rs, tau, q_ref) in recorded:
+                write_state(f, rs)
+                write(f, tau, q_ref, U[0])
+
+
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
     problems = {}
     record_mpc_problems(problems)
+    record_go_safe(engine)
     runs = {side: record(engine, side) for side in ("CW", "CCW")}
     states = runs["CW"] + runs["CCW"]
-
-    for rs in states:
-        # Go2Sim rotates this velocity with MuJoCo's xmat, which is one physics
-        # step (1 ms) older than the quaternion. Use the quaternion instead.
-        rs.b_vel_b = pin.Quaternion(rs.epsilon).matrix().T @ rs.b_vel
 
     export_robot_model(engine, states)
     export_gamma_builder(engine, states)
@@ -276,6 +306,7 @@ def main():
     export_orientation_reference(engine, states)
     export_swing_planner(engine, runs)
     export_mpc_problems(problems)
+    export_modes(problems)
     print(f"{len(states)} states written to {OUTPUT}")
 
 

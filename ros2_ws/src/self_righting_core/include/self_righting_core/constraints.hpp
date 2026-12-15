@@ -67,6 +67,9 @@ struct CalfDistances
     Eigen::Matrix<double, 6, 1> distance;
 };
 
+// Two calves of 2.5 cm radius, with 5 cm between them
+constexpr double MIN_CALF_DISTANCE = 0.10;  // m
+
 CalfDistances calf_distances(const RobotModel & model);
 
 }  // namespace self_righting
