@@ -1,0 +1,58 @@
+#pragma once
+
+#include "self_righting_core/mpc_solver.hpp"
+#include "self_righting_core/robot_model.hpp"
+#include "self_righting_core/types.hpp"
+
+namespace self_righting
+{
+
+constexpr double CONTROL_PERIOD = 0.01;  // s
+
+// Base class of the modes (Prepare, Roll, Swing, ...). A mode fills in its MPC
+// problem and this class solves it.
+//
+// Modes have memory: create a new one every time the FSM enters the mode.
+class Mode
+{
+public:
+    virtual ~Mode() = default;
+
+    // Change of the joint reference for this control step. It is zero if the
+    // MPC could not be built or solved: see solution().status.
+    // `model` must already be updated with `state`.
+    Vector12 compute(const RobotModel & model, const RobotState & state, const Vector12 & q_ref);
+
+    // Gains of the joint PD
+    const Vector12 & kp() const { return kp_; }
+    const Vector12 & kd() const { return kd_; }
+
+    const MpcProblem & problem() const { return problem_; }
+    const MpcSolution & solution() const { return solution_; }
+
+protected:
+    // `states` counts only the states of the model, without q_ref.
+    Mode(int horizon, int states, int hard, int soft);
+
+    // Fills in problem_. Returns false if it is not possible in this state.
+    virtual bool build(
+        const RobotModel & model, const RobotState & state, const Vector12 & q_ref) = 0;
+
+    // For the model dx/dt = Ac x + Bc q_ref, sets A and B of the augmented
+    // state s = [x, q_ref] with input u = change of q_ref.
+    void set_dynamics(const Eigen::MatrixXd & Ac, const Eigen::MatrixXd & Bc);
+
+    const int horizon_;
+    const int states_;
+
+    Vector12 kp_ = Vector12::Constant(50.0);
+    Vector12 kd_ = Vector12::Constant(3.0);
+
+    MpcProblem problem_;
+
+private:
+    MpcSolver solver_;
+    MpcSolution solution_;
+};
+
+}  // namespace self_righting

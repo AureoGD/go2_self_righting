@@ -1,4 +1,4 @@
-# Exact versions of the Unitree repositories used here. To download them:
+# Exact versions of the external repositories used here. To download them:
 #   mkdir -p dependencies && vcs import dependencies < dependencies.repos
 #   git -C dependencies/unitree_mujoco apply ../../patches/unitree_mujoco.patch
 repositories:
@@ -14,3 +14,12 @@ repositories:
     type: git
     url: https://github.com/unitreerobotics/unitree_sdk2.git
     version: b7fec6020eb93d4c059a6edf19905e12a75a8d3d
+  # QP solver of self_righting_core. Build both with ./build_hpipm.sh
+  blasfeo:
+    type: git
+    url: https://github.com/giaf/blasfeo.git
+    version: 5cb0a065895479e7dc54c1771fec48548aec0746  # 0.1.4.3
+  hpipm:
+    type: git
+    url: https://github.com/giaf/hpipm.git
+    version: d4b267ba322aed8343a446d552cf048a2f8cf624  # 0.1.4

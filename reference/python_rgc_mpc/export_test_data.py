@@ -12,6 +12,7 @@ import numpy as np
 import pinocchio as pin
 
 from control.self_righting.rgc_mpc_cpp import SchedulerRGCMPCHpipm
+from control.self_righting.rgc_mpc_cpp.hpipm_mode import HpipmSolverMixin
 from control.self_righting.rgc_mpc_solution.constraints.capture_point import CapturePointConstraint
 from control.self_righting.rgc_mpc_solution.constraints.chebyshev_center import ChebyshevCenterSolver
 from control.self_righting.rgc_mpc_solution.constraints.pyramid_friction import pyramid_friction
@@ -222,8 +223,43 @@ def export_swing_planner(engine, runs):
                 front, rear = front + 0.1 * (ref_front[0] - front), rear + 0.1 * (ref_rear[0] - rear)
 
 
+def record_mpc_problems(problems):
+    """From now on, add every QP that a mode solves to problems[mode]."""
+    solve_qp = HpipmSolverMixin.solve_qp
+
+    def solve_and_record(mode):
+        result = solve_qp(mode)
+        name = mode.python_mode.__name__
+        problems.setdefault(name, []).append((copy.deepcopy(mode._hp_args), mode.nch, result.hpipm["U"].copy()))
+        return result
+
+    HpipmSolverMixin.solve_qp = solve_and_record
+
+
+def export_mpc_problems(problems):
+    with open(OUTPUT + "mpc_problems.txt", "w") as f:
+        # First, middle and last problem of every mode
+        write(f, 3 * len(problems))
+        for name, recorded in problems.items():
+            for i in (0, len(recorded) // 2, len(recorded) - 1):
+                qp, hard, U = recorded[i]
+                N, (ny, ns) = len(qp["ref"]), (len(qp["Cy"]), qp["C"].shape[0] - hard)
+                f.write(f"{name}_{i} {N} {len(qp['A'])} {qp['B'].shape[1]} {hard} {ns} {ny}\n")
+                write(f, qp["A"], qp["B"], qp["x0"], qp["Cy"], qp["ref"])
+                for k in range(N):
+                    write(f, qp["Qy"][k * ny:(k + 1) * ny], qp["R"][12 * k:12 * k + 12])
+
+                # Python keeps C A instead of C. The limits are equal in all steps.
+                C = np.linalg.solve(qp["A"].T, qp["C"].T).T
+                assert all(np.ptp(np.nan_to_num(qp[key]), axis=0).max(initial=0) == 0 for key in ("lg", "ug", "zl"))
+                write(f, C[:hard], qp["lg"][0, :hard], qp["ug"][0, :hard])
+                write(f, C[hard:], qp["lg"][0, hard:], qp["ug"][0, hard:], qp["zl"][0], U)
+
+
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
+    problems = {}
+    record_mpc_problems(problems)
     runs = {side: record(engine, side) for side in ("CW", "CCW")}
     states = runs["CW"] + runs["CCW"]
 
@@ -239,6 +275,7 @@ def main():
     export_capture_point(engine, runs)
     export_orientation_reference(engine, states)
     export_swing_planner(engine, runs)
+    export_mpc_problems(problems)
     print(f"{len(states)} states written to {OUTPUT}")
 
 

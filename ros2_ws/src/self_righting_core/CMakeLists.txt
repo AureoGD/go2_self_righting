@@ -16,10 +16,18 @@ find_package(Boost REQUIRED COMPONENTS filesystem serialization system)
 set(CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH ON)
 find_package(pinocchio REQUIRED)
 
+# HPIPM and BLASFEO: see build_hpipm.sh at the root of the repository
+set(HPIPM_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../../../dependencies/install" CACHE PATH "HPIPM install folder")
+if(NOT EXISTS "${HPIPM_PREFIX}/lib/libhpipm.a")
+  message(FATAL_ERROR "HPIPM not found in ${HPIPM_PREFIX}: run build_hpipm.sh")
+endif()
+
 add_library(self_righting_core SHARED
   src/capture_point.cpp
   src/constraints.cpp
   src/gamma_builder.cpp
+  src/mode.cpp
+  src/mpc_solver.cpp
   src/references.cpp
   src/robot_model.cpp
   src/swing_planner.cpp
@@ -28,7 +36,11 @@ target_include_directories(self_righting_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(self_righting_core PUBLIC pinocchio::pinocchio)
+target_include_directories(self_righting_core SYSTEM PRIVATE
+  ${HPIPM_PREFIX}/include ${HPIPM_PREFIX}/include/hpipm ${HPIPM_PREFIX}/include/blasfeo)
+target_link_libraries(self_righting_core
+  PUBLIC pinocchio::pinocchio
+  PRIVATE ${HPIPM_PREFIX}/lib/libhpipm.a ${HPIPM_PREFIX}/lib/libblasfeo.a m)
 # Compile Pinocchio's algorithms here, with our optimisation flags, instead of
 # using the ones in libpinocchio_default.so. The one in /usr/local was built
 # without optimisation: RobotModel::update() took 1.6 ms instead of some us.
@@ -40,7 +52,8 @@ install(DIRECTORY include/ DESTINATION include)
 include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
-  foreach(test test_robot_model test_gamma_builder test_constraints test_references)
+  foreach(test test_robot_model test_gamma_builder test_constraints test_references
+      test_mpc_solver test_mode)
     add_executable(${test} test/${test}.cpp)
     target_link_libraries(${test} self_righting_core GTest::gtest_main)
     target_compile_definitions(${test} PRIVATE
