@@ -6,6 +6,7 @@ Records states along one CW and one CCW self-righting, and what each Python
 class computes for them. One output file per C++ test.
 """
 import copy
+import json
 from types import SimpleNamespace
 
 import mujoco
@@ -34,6 +35,7 @@ from sim.utils.transforms import quat_to_euler
 ASSETS = "sim/assets/unitree_go2/"
 OUTPUT = "../../ros2_ws/src/self_righting_core/test/data/"
 FSM_OUTPUT = "../../ros2_ws/src/self_righting_fsm/test/data/"
+SIM_OUTPUT = "../../ros2_ws/src/self_righting_sim/data/"
 LEGS = ["FR", "FL", "RR", "RL"]
 PARTS = ["hip", "thigh", "calf", "foot"]
 
@@ -344,6 +346,13 @@ def export_fsm_side():
             write(f, quat, RobotStatus.roll_cw.fget(SimpleNamespace(rs=robot)))
 
 
+def export_start_poses():
+    """One line per pose: yaw and the 12 joint angles."""
+    with open("evaluation/ics/ics_v2.json") as poses, open(SIM_OUTPUT + "start_poses.txt", "w") as f:
+        for ic in json.load(poses)["ics"]:
+            print(ic["yaw"], *ic["q0"], file=f)
+
+
 def main():
     engine = PinocchioEngine(pin.buildModelFromUrdf(ASSETS + "go2.urdf", pin.JointModelFreeFlyer()))
     use_cw_values_in_ccw()
@@ -370,6 +379,7 @@ def main():
     export_modes(problems)
     export_scheduler(commands)
     export_fsm_side()
+    export_start_poses()
     print(f"{len(states)} states written to {OUTPUT}")
 
 

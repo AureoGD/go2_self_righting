@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>self_righting_sim</name>
+  <version>0.0.1</version>
+  <description>Tests the self-righting controller in MuJoCo. Plain C++ program, no ROS.</description>
+
+  <maintainer email="aureogd@gmail.com">AureoGD</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>self_righting_fsm</depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>
