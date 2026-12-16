@@ -17,6 +17,7 @@ struct ModeStatus
 {
     // All modes: result of the MPC. FAILED means that q_ref did not change.
     SolverStatus solver = SolverStatus::SOLVED;
+    int iterations = 0;
 
     // Prepare: ground force on the shoulders of the pivot legs (N)
     Eigen::Vector3d front_shoulder_force = Eigen::Vector3d::Zero();

@@ -88,6 +88,7 @@ struct Result
     double time = 0.0;  // s, simulated
     ModeId last_mode = ModeId::HOLD;
     int failed_mpcs = 0;
+    int max_iterations = 0;  // of one MPC
     std::map<ModeId, Errors> errors;  // of the estimator
     std::string error;
 };
@@ -178,6 +179,7 @@ Result run(const StartPose & pose, unsigned seed, const Options & options)
         }
         sim.step(scheduler.step(state, fsm.mode()));
 
+        result.max_iterations = std::max(result.max_iterations, scheduler.status().iterations);
         if (scheduler.status().solver == SolverStatus::FAILED)
         {
             ++result.failed_mpcs;
@@ -256,10 +258,12 @@ try
     std::vector<double> times;
     std::map<int, std::vector<int>> stuck;  // poses that failed in each mode
     int failed_mpcs = 0;
+    int max_iterations = 0;
     for (std::size_t i = 0; i < results.size(); ++i)
     {
         const Result & result = results[i];
         failed_mpcs += result.failed_mpcs;
+        max_iterations = std::max(max_iterations, result.max_iterations);
         if (!result.error.empty())
         {
             std::cout << "pose " << chosen[i] << ": " << result.error << "\n";
@@ -293,7 +297,8 @@ try
         std::cout << ", simulated time: median " << median << " s, longest " << times.back()
                   << " s";
     }
-    std::cout << "\nMPCs without solution: " << failed_mpcs << "\n";
+    std::cout << "\nMPCs without solution: " << failed_mpcs
+              << ", most iterations of one MPC: " << max_iterations << "\n";
 
     std::map<ModeId, Errors> errors;
     for (const Result & result : results)

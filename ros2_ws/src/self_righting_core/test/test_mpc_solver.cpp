@@ -52,7 +52,7 @@ TEST(MpcSolver, MatchesPython)
         EXPECT_NE(solution.status, SolverStatus::FAILED);
 
         // The optimum can be very flat: rounding alone changes some inputs of
-        // Settle by 1e-3, with the same cost. So the cost is the strict test. Its
+        // Roll and Settle by 2e-3, with the same cost. So the cost is the strict test. Its
         // limit: HPIPM accepts an error of 1e-6 in each of the hundreds of
         // constraints, which can add up to some 1e-4 of cost.
         const double python_cost = cost(p, expected);
@@ -60,7 +60,8 @@ TEST(MpcSolver, MatchesPython)
             std::abs(cost(p, solution.u) - python_cost) / (1.0 + python_cost);
         const double error = (solution.u - expected).row(0).cwiseAbs().maxCoeff();
         EXPECT_LT(cost_error, 1e-4);
-        EXPECT_LT(error, 1e-3);
+        EXPECT_LT(error, 3e-3);
+        EXPECT_LE(solution.iterations, 20);  // more means a bad starting point
         std::cout << name << ": cost error " << cost_error << ", first input error " << error << ", " << solution.iterations << " iterations, "
                   << 1e3 * solution.solve_time << " ms\n";
     }

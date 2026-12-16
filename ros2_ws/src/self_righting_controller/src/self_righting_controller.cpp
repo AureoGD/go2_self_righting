@@ -5,6 +5,7 @@
 // The estimator and the MPC run in different threads, so a slow MPC does not
 // delay the estimator. Until ~/start is called, the robot holds its position.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -223,12 +224,15 @@ private:
             fsm_.update(*state, scheduler_.model(), scheduler_.status());
             if (fsm_.mode() != before)
             {
-                RCLCPP_INFO(get_logger(), "%s", name(fsm_.mode()));
+                RCLCPP_INFO(get_logger(), "%s (slowest step of %s: %.1f ms)", name(fsm_.mode()),
+                    name(before), 1e3 * slowest_step_);
+                slowest_step_ = 0.0;
             }
             if (fsm_.finished() && !finished_)
             {
                 finished_ = true;
-                RCLCPP_INFO(get_logger(), "The robot stands.");
+                RCLCPP_INFO(get_logger(), "The robot stands (slowest step of %s: %.1f ms).",
+                    name(fsm_.mode()), 1e3 * slowest_step_);
             }
         }
         else if (!q_ref_ || (*q_ref_ - state->q).cwiseAbs().maxCoeff() > HOLD_TOLERANCE)
@@ -249,6 +253,7 @@ private:
                 "The MPC of %s has no solution.", name(fsm_.mode()));
         }
         const double duration = std::chrono::duration<double>(Clock::now() - start).count();
+        slowest_step_ = std::max(slowest_step_, duration);
         if (duration > CONTROL_PERIOD)
         {
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), WARNING_PERIOD,
@@ -293,6 +298,7 @@ private:
     std::optional<Vector12> q_ref_;
     bool running_{false};
     bool finished_{false};
+    double slowest_step_{0.0};  // s, in the current mode
 };
 
 int main(int argc, char ** argv)

@@ -21,6 +21,7 @@ namespace
 
 constexpr double TOLERANCE = 1e-6;
 constexpr int MAX_ITERATIONS = 100;
+constexpr double FIRST_BARRIER = 100.0;  // HPIPM's mu0
 constexpr double ACCEPTED_RESIDUAL = 1e-4;  // when HPIPM stops before TOLERANCE
 constexpr double ACCEPTED_VIOLATION = 1e-3;  // of the hard limits
 constexpr double QUADRATIC_SLACK_WEIGHT = 1e-6;
@@ -149,6 +150,17 @@ MpcSolver::MpcSolver(const MpcSize & size) : size_(size), hpipm_(std::make_uniqu
     int iterations = MAX_ITERATIONS;
     double tolerance = TOLERANCE;
     d_ocp_qp_ipm_arg_set_iter_max(&iterations, &h.options);
+
+    // Every solve starts with all the slacks equal to sqrt(FIRST_BARRIER). The
+    // default of HPIPM calculates them from the limits, and then StandUp needs
+    // up to 38 iterations instead of 9.
+    // There is no warm start: it is faster on average, but when the limits
+    // change suddenly (Prepare) it needed up to 47 iterations instead of 13.
+    int equal_slacks = 0;
+    double first_barrier = FIRST_BARRIER;
+    d_ocp_qp_ipm_arg_set_t0_init(&equal_slacks, &h.options);
+    d_ocp_qp_ipm_arg_set_mu0(&first_barrier, &h.options);
+
     d_ocp_qp_ipm_arg_set_tol_stat(&tolerance, &h.options);
     d_ocp_qp_ipm_arg_set_tol_eq(&tolerance, &h.options);
     d_ocp_qp_ipm_arg_set_tol_ineq(&tolerance, &h.options);
