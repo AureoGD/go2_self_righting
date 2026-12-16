@@ -2,19 +2,23 @@
 <package format="3">
   <name>self_righting_controller</name>
   <version>0.0.1</version>
-  <description>ROS 2 node of the self-righting: state estimator, FSM and MPC. Sends the joint references to lvlctrl.</description>
+  <description>ros2_control controller of the self-righting: state estimator, FSM and MPC. Sends the joint references to lvlctrl.</description>
 
   <maintainer email="aureogd@gmail.com">AureoGD</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>controller_interface</depend>
   <depend>go2_state_estimator</depend>
+  <depend>pluginlib</depend>
   <depend>rclcpp</depend>
+  <depend>realtime_tools</depend>
   <depend>self_righting_fsm</depend>
   <depend>std_srvs</depend>
   <depend>unitree_go</depend>
 
+  <exec_depend>controller_manager</exec_depend>
   <exec_depend>lvlctrl</exec_depend>
   <exec_depend>self_righting_sim</exec_depend>
   <exec_depend>unitree_description</exec_depend>

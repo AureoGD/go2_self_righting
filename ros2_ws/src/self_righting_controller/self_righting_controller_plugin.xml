@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<library path="self_righting_controller">
+  <class
+    name="self_righting_controller/SelfRightingController"
+    type="self_righting::SelfRightingController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      Self-righting of the Go2: state estimator, FSM and MPC.
+    </description>
+  </class>
+</library>

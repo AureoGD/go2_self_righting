@@ -1,0 +1,9 @@
+# Used together with the controllers.yaml of lvlctrl
+controller_manager:
+  ros__parameters:
+    self_righting_controller:
+      type: self_righting_controller/SelfRightingController
+
+self_righting_controller:
+  ros__parameters:
+    urdf_path: "/home/CCT/9791086/unitree_sim/ros2_ws/src/unitree_description/urdf/go2.urdf"

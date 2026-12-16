@@ -15,7 +15,8 @@ the robot and the simulator **off** and `lvlctrl` active:
 
     ros2 run lvlctrl measure_delay
 
-The development workstation gives 1.4 ms, and 1.8 ms in the worst case. Most of
-it is the wait for the next cycle, so `update_rate: 1000` in
-`config/controllers.yaml` gives 0.6 and 0.9 ms. The network and the motors of
+Most of the delay is the wait for the next cycle, so it changes every time the
+programs start: the development workstation gives medians from 0.2 to 1.4 ms,
+and 2.4 ms in the worst case. `update_rate: 1000` in `config/controllers.yaml`
+halves this wait. The network and the motors of
 the robot add their own delay, which is not measured yet.

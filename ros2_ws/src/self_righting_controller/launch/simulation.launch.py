@@ -16,7 +16,7 @@ def generate_launch_description():
     simulator = os.path.join(project, "dependencies/unitree_mujoco/simulate/build")
     scene = os.path.join(
         project, "ros2_ws/install/self_righting_sim/share/self_righting_sim/go2_fallen.xml")
-    urdf = os.path.join(get_package_share_directory("unitree_description"), "urdf", "go2.urdf")
+    config = os.path.join(get_package_share_directory("self_righting_controller"), "config")
     lvlctrl = os.path.join(get_package_share_directory("lvlctrl"), "config")
 
     # The simulator uses its own DDS library, not the one of ROS.
@@ -33,13 +33,13 @@ def generate_launch_description():
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              parameters=[{"robot_description": robot_description}]),
         Node(package="controller_manager", executable="ros2_control_node", output="screen",
-             parameters=[os.path.join(lvlctrl, "controllers.yaml")],
+             parameters=[os.path.join(lvlctrl, "controllers.yaml"),
+                         os.path.join(config, "controllers.yaml")],
              remappings=[("~/robot_description", "/robot_description")]),
-        Node(package="self_righting_controller", executable="self_righting_controller",
-             arguments=[urdf], output="screen"),
-        # lvlctrl moves the motors as soon as it is active
+        # The robot holds its position as soon as the two are active
         TimerAction(period=3.0, actions=[
             Node(package="controller_manager", executable="spawner",
-                 arguments=["lvlctrl", "--controller-manager", "/controller_manager"],
+                 arguments=["lvlctrl", "self_righting_controller",
+                            "--controller-manager", "/controller_manager"],
                  output="screen")]),
     ])
