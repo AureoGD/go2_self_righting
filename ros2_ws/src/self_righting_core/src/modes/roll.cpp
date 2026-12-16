@@ -57,10 +57,10 @@ Roll::Roll(Side side)
     Eigen::VectorXd output_weight(7);
     output_weight << 5.0, 5.0, 5.0, 5.0, 2.5, 2.5, 2.5;
     Vector12 input_weight;
-    input_weight.segment<3>(3 * legs_.pivot_front) << 10.0, 100.0, 100.0;
-    input_weight.segment<3>(3 * legs_.pivot_rear) << 10.0, 100.0, 100.0;
-    input_weight.segment<3>(3 * legs_.free_front).setConstant(1.0);
-    input_weight.segment<3>(3 * legs_.free_rear).setConstant(0.1);
+    input_weight.segment<3>(3 * legs_.pivot_front) << 20.0, 200.0, 200.0;
+    input_weight.segment<3>(3 * legs_.pivot_rear) << 20.0, 200.0, 200.0;
+    input_weight.segment<3>(3 * legs_.free_front).setConstant(2.0);
+    input_weight.segment<3>(3 * legs_.free_rear).setConstant(0.2);
     problem_.Q.assign(HORIZON, output_weight.asDiagonal());
     problem_.R.assign(HORIZON, input_weight.asDiagonal());
 

@@ -14,7 +14,7 @@ GoSafe::GoSafe() : JointMode(6)
     set_target(target);
 
     problem_.Q.assign(horizon_, Eigen::MatrixXd::Identity(12, 12));
-    problem_.R.assign(horizon_, 50.0 * Eigen::MatrixXd::Identity(12, 12));
+    problem_.R.assign(horizon_, 150.0 * Eigen::MatrixXd::Identity(12, 12));
 
     problem_.soft_max.setConstant(std::numeric_limits<double>::infinity());
     problem_.soft_weight.setConstant(1.0);

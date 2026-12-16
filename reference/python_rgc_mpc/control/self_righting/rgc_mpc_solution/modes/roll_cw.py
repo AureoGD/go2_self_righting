@@ -73,9 +73,9 @@ class RollCW(BaseRGCController):
         self.ref = np.tile(ref, (self.N, 1))
 
         # Control action weight matrix
-        R_pivot = np.diag(np.array([10, 100, 100]))
-        R_fixed = np.diag(np.array([1, 1, 1]))
-        R_rear = 0.1 * np.diag(np.array([1, 1, 1]))
+        R_pivot = np.diag(np.array([20, 200, 200]))
+        R_fixed = 2 * np.diag(np.array([1, 1, 1]))
+        R_rear = 0.2 * np.diag(np.array([1, 1, 1]))
 
         R = block_diag(R_pivot, R_fixed, R_pivot, R_rear)
         self.R = block_diag(*[R] * self.M)

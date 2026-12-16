@@ -92,8 +92,8 @@ class SettleCCW(BaseRGCController):
         self.Q = block_diag(*[Q] * self.N)
 
         # Update control action weight matrix
-        Rp = np.diag(np.array([1, 50, 50]))
-        Rs = np.diag(np.array([1, 1, 1]))
+        Rp = np.diag(np.array([5, 250, 250]))
+        Rs = 5 * np.diag(np.array([1, 1, 1]))
 
         R = block_diag(Rs, Rp, Rs, Rp)
         self.R = block_diag(*[R] * self.M)

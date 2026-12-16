@@ -60,9 +60,9 @@ Settle::Settle(Side side)
 
     Eigen::VectorXd output_weight(9);
     output_weight << 0.01, 0.01, 0.01, 0.01, 0.01, 2.5, 2.5, 2.5, 2.5;
-    Vector12 input_weight = Vector12::Ones();
-    input_weight.segment<3>(front) << 1.0, 50.0, 50.0;
-    input_weight.segment<3>(rear) << 1.0, 50.0, 50.0;
+    Vector12 input_weight = Vector12::Constant(5.0);
+    input_weight.segment<3>(front) << 5.0, 250.0, 250.0;
+    input_weight.segment<3>(rear) << 5.0, 250.0, 250.0;
     problem_.Q.assign(HORIZON, output_weight.asDiagonal());
     problem_.R.assign(HORIZON, input_weight.asDiagonal());
     problem_.R.back() *= 10.0;
