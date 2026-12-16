@@ -11,6 +11,7 @@ build/self_righting_sim/run_tests                          # 40 poses
 build/self_righting_sim/run_tests --poses 240 --friction 0.6
 build/self_righting_sim/run_tests --pose 154               # one pose, prints the modes
 build/self_righting_sim/run_tests --estimator 1 --noise 1  # estimated state, noisy sensors
+build/self_righting_sim/run_tests --estimator 1 --noise 1 --delay 3  # and the PD of the robot: 500 Hz, 3 ms late
 ```
 
 It always prints the errors of the estimator in each mode. The noise levels are

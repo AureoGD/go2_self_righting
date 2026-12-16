@@ -1,6 +1,6 @@
 controller_manager:
   ros__parameters:
-    update_rate: 200
+    update_rate: 500  # Hz, the same as /lowstate
 
     lvlctrl:
       type: lvlctrl/LVLCTRLController

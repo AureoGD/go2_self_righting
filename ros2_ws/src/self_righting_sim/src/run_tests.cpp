@@ -26,12 +26,13 @@ constexpr int MAX_STEPS = 1200;
 constexpr int SETTLE_STEPS = 100;  // the robot falls and settles before the FSM starts
 
 const char * USAGE =
-    "usage: run_tests [--poses N] [--friction F] [--pose I] [--estimator 1] [--noise S]\n"
+    "usage: run_tests [--poses N] [--friction F] [--pose I] [--estimator 1] [--noise S] [--delay D]\n"
     "  --poses N     run N of the poses, equally spaced (default: 40)\n"
     "  --pose I      run only pose I and print every change of mode\n"
     "  --friction F  of everything (default: the values of the scene)\n"
     "  --estimator 1 control with the estimated state instead of the exact one\n"
-    "  --noise S     of the sensors. 1: what we expect from the robot (default: 0)\n";
+    "  --noise S     of the sensors. 1: what we expect from the robot (default: 0)\n"
+    "  --delay D     PD at 500 Hz, applied D ms later (default: 1 kHz without delay)\n";
 
 struct Options
 {
@@ -40,6 +41,7 @@ struct Options
     double friction = -1.0;
     bool estimator = false;
     double noise = 0.0;
+    int delay = -1;  // ms, negative: ideal PD
 };
 
 // Errors of the estimator from the first step of the FSM to the end
@@ -104,6 +106,7 @@ Options read_options(int argc, char ** argv)
         else if (name == "--friction") options.friction = std::stod(value);
         else if (name == "--estimator") options.estimator = std::stoi(value) != 0;
         else if (name == "--noise") options.noise = std::stod(value);
+        else if (name == "--delay") options.delay = std::stoi(value);
         else throw std::invalid_argument("unknown option " + name);
     }
     return options;
@@ -139,6 +142,10 @@ Result run(const StartPose & pose, unsigned seed, const Options & options)
     Go2Sim sim(SCENE_FILE, URDF_FILE, options.friction);
     StateEstimator estimator(URDF_FILE);
     sim.set_noise(options.noise, seed);
+    if (options.delay >= 0)
+    {
+        sim.use_robot_timing(options.delay);
+    }
     sim.on_sensors([&](const SensorData & sensors) { estimator.update(sensors, SENSOR_PERIOD); });
     Scheduler scheduler(URDF_FILE);
     SelfRightingFsm fsm;

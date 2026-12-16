@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.8)
 project(lvlctrl)
 
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
@@ -36,6 +40,11 @@ target_link_libraries(lvlctrl_controller
   pinocchio::pinocchio
 )
 
+# Compile Pinocchio's algorithms here, with our optimisation flags. The library
+# in /usr/local was built without them: the gravity torque took 0.3 ms.
+target_compile_options(lvlctrl_controller PRIVATE
+  -UPINOCCHIO_ENABLE_TEMPLATE_INSTANTIATION)
+
 ament_target_dependencies(lvlctrl_controller
   controller_interface
   pluginlib
@@ -43,6 +52,11 @@ ament_target_dependencies(lvlctrl_controller
   realtime_tools
   unitree_go
 )
+
+add_executable(measure_delay test/measure_delay.cpp)
+target_compile_features(measure_delay PUBLIC cxx_std_17)
+ament_target_dependencies(measure_delay rclcpp unitree_go)
+install(TARGETS measure_delay DESTINATION lib/${PROJECT_NAME})
 
 pluginlib_export_plugin_description_file(
   controller_interface

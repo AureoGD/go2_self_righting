@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <random>
@@ -24,8 +25,8 @@ struct StartPose
 constexpr double FLOOR_HEIGHT = 0.025;   // m, in the scene of the Python simulator
 constexpr double SENSOR_PERIOD = 0.002;  // s, of /lowstate
 
-// The Go2 in MuJoCo with the joint PD of lvlctrl, with the same timing as the
-// Python simulator: physics and PD at 1 kHz, gravity torque at 100 Hz.
+// The Go2 in MuJoCo with the joint PD of lvlctrl. It starts with the same timing
+// as the Python simulator: physics and PD at 1 kHz, gravity torque at 100 Hz.
 class Go2Sim
 {
 public:
@@ -37,6 +38,10 @@ public:
 
     // Noise of the sensors. 0: none, 1: what we expect from the robot
     void set_noise(double scale, unsigned seed);
+
+    // Timing of the real robot: PD and gravity torque at 500 Hz, from the sensors
+    // (with their noise), applied `delay` ms later.
+    void use_robot_timing(int delay);
 
     // Puts the robot in the pose and lets it fall for 0.1 s
     void reset(const StartPose & pose);
@@ -57,6 +62,7 @@ public:
 private:
     void physics_step(const JointCommand & command);
     SensorData read_sensors();
+    Vector12 pd_torque(const JointCommand & command, const Vector12 & q, const Vector12 & dq) const;
 
     std::unique_ptr<mjModel, decltype(&mj_deleteModel)> model_{nullptr, mj_deleteModel};
     std::unique_ptr<mjData, decltype(&mj_deleteData)> data_{nullptr, mj_deleteData};
@@ -64,6 +70,10 @@ private:
     int imu_site_{-1};
     int steps_{0};  // of physics
     std::function<void(const SensorData &)> on_sensors_;
+
+    bool robot_timing_{false};
+    Vector12 newest_torque_ = Vector12::Zero();
+    std::deque<Vector12> delayed_torques_;  // one per physics step
 
     std::mt19937 random_;
     double noise_{0.0};

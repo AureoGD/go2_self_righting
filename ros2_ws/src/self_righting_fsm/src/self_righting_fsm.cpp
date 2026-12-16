@@ -24,7 +24,8 @@ constexpr double FOOT_CLOSE = 0.03;        // m
 constexpr int FOOT_STEPS = 10;
 
 constexpr double STAND_RISE = 0.07;   // m, of the CoM
-constexpr double STAND_SPEED = 0.01;  // m/s
+// Python uses 0.01, but the estimated velocity can have more noise than that.
+constexpr double STAND_SPEED = 0.03;  // m/s
 
 // The same 3 joints in the four legs, with the sign of each hip
 Vector12 all_legs(double hip_right, double hip_left, double thigh, double calf)

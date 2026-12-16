@@ -28,6 +28,7 @@ TEST(SelfRightingFsm, MatchesPython)
     for (const Side side : {Side::CW, Side::CCW})
     {
         int steps = 0;
+        int finished_step = -1;
         in >> steps;
         Scheduler scheduler(URDF_FILE);
         scheduler.reset(read<12, 1>(in));
@@ -56,9 +57,16 @@ TEST(SelfRightingFsm, MatchesPython)
                 }
             }
             ASSERT_EQ(static_cast<int>(fsm.mode()), expected);
-            ASSERT_EQ(fsm.finished(), step == steps - 1);  // Python stops when it stands
             scheduler.step(state, fsm.mode());
+            if (fsm.finished() && finished_step < 0)
+            {
+                finished_step = step;
+            }
         }
+        // Python stops when it stands. Here the limit of the speed is higher, so
+        // it finishes a little before.
+        std::cout << "finished in step " << finished_step << " of " << steps << "\n";
+        ASSERT_GE(finished_step, steps - 30);
     }
     ASSERT_TRUE(in) << "data file is shorter than expected";
 }

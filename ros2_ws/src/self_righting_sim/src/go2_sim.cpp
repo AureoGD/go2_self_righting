@@ -105,12 +105,36 @@ void Go2Sim::step(const JointCommand & command)
     }
 }
 
+Vector12 Go2Sim::pd_torque(
+    const JointCommand & command, const Vector12 & q, const Vector12 & dq) const
+{
+    return command.kp.cwiseProduct(command.q_ref - q) - command.kd.cwiseProduct(dq) + gravity_;
+}
+
 void Go2Sim::physics_step(const JointCommand & command)
 {
-    const Eigen::Map<const Vector12> q(data_->qpos + QPOS_JOINTS);
-    const Eigen::Map<const Vector12> dq(data_->qvel + QVEL_JOINTS);
+    if (!robot_timing_)
+    {
+        const RobotState exact = state();
+        torque_ = pd_torque(command, exact.q, exact.dq);
+    }
+    else
+    {
+        if (steps_ % SENSOR_STEPS == 0)
+        {
+            const SensorData sensors = read_sensors();
+            RobotState measured;
+            measured.orientation = sensors.orientation;
+            measured.q = sensors.q;
+            robot_model_.update(measured);
+            gravity_ = robot_model_.gravity();
+            newest_torque_ = pd_torque(command, sensors.q, sensors.dq);
+        }
+        delayed_torques_.push_back(newest_torque_);
+        torque_ = delayed_torques_.front();
+        delayed_torques_.pop_front();
+    }
 
-    torque_ = command.kp.cwiseProduct(command.q_ref - q) - command.kd.cwiseProduct(dq) + gravity_;
     const Vector12 & limit = robot_model_.torque_max();
     Eigen::Map<Vector12>(data_->ctrl) = torque_.cwiseMax(-limit).cwiseMin(limit);
     mj_step(model_.get(), data_.get());
@@ -120,6 +144,12 @@ void Go2Sim::physics_step(const JointCommand & command)
     {
         on_sensors_(read_sensors());
     }
+}
+
+void Go2Sim::use_robot_timing(int delay)
+{
+    robot_timing_ = true;
+    delayed_torques_.assign(delay, Vector12::Zero());
 }
 
 void Go2Sim::set_noise(double scale, unsigned seed)
