@@ -131,10 +131,17 @@ TEST(SelfRightingFsm, CountsSteps)
         ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CW);
     }
     state.q.segment<3>(3 * RL) << -1.02, 4.15, -2.20;
-    state.foot_contact[RL] = true;
     ASSERT_EQ(fsm.update(state, model, status), ModeId::ROLL_CW);
+
+    // The foot has to push for 5 steps before it leaves the ground.
     ASSERT_EQ(fsm.update(state, model, status), ModeId::ROLL_CW);
-    state.foot_contact[RL] = false;
+    for (int i = 0; i < 5; ++i)
+    {
+        ASSERT_EQ(fsm.update(state, model, status), ModeId::ROLL_CW);
+        state.foot_contact[RL] = true;
+        ASSERT_EQ(fsm.update(state, model, status), ModeId::ROLL_CW);
+        state.foot_contact[RL] = false;
+    }
     ASSERT_EQ(fsm.update(state, model, status), ModeId::SWING_CW);
 
     // One foot touches the ground. The other one stays close to its target.

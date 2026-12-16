@@ -37,6 +37,7 @@ private:
 
     // Conditions to leave each mode. Some count steps, so call them once per step.
     bool prepared(const RobotState & state, const ModeStatus & status, Side side);
+    bool pushed(const RobotState & state, Side side);
     bool feet_landed(const RobotState & state, const ModeStatus & status, Side side);
     bool standing(const RobotModel & model) const;
 
@@ -44,7 +45,7 @@ private:
     ModeId mode_{ModeId::HOLD};
     bool finished_{false};
 
-    // Steps with the front / rear shoulder loaded or foot close to its target.
+    // Steps with the front / rear shoulder loaded, foot pushing or foot close to its target.
     // They start from zero in every mode.
     int front_count_{0};
     int rear_count_{0};

@@ -17,6 +17,8 @@ constexpr double PRONE_TOLERANCE = 0.20;    // rad
 constexpr double SHOULDER_LOAD = 30.0;  // N
 constexpr int SHOULDER_STEPS = 5;       // with more load than SHOULDER_LOAD
 
+constexpr int PUSH_STEPS = 5;  // with the foot on the ground
+
 // A foot has landed if it touches the ground, if it is very close to its
 // target, or if it has been close to it for some steps.
 constexpr double FOOT_VERY_CLOSE = 0.005;  // m
@@ -114,11 +116,10 @@ ModeId SelfRightingFsm::next_mode(
         case ModeId::PREPARE_CCW:
             return prepared(state, status, Side::CCW) ? ModeId::ROLL_CCW : mode_;
 
-        // The roll ends when the rear foot that pushes leaves the ground.
         case ModeId::ROLL_CW:
-            return !state.foot_contact[side_legs(Side::CW).free_rear] ? ModeId::SWING_CW : mode_;
+            return pushed(state, Side::CW) ? ModeId::SWING_CW : mode_;
         case ModeId::ROLL_CCW:
-            return !state.foot_contact[side_legs(Side::CCW).free_rear] ? ModeId::SWING_CCW : mode_;
+            return pushed(state, Side::CCW) ? ModeId::SWING_CCW : mode_;
 
         case ModeId::SWING_CW:
             return feet_landed(state, status, Side::CW) ? ModeId::SETTLE_CW : mode_;
@@ -169,6 +170,19 @@ bool SelfRightingFsm::prepared(const RobotState & state, const ModeStatus & stat
     const SideLegs legs = side_legs(side);
     const Eigen::Vector3d ready_to_push(-1.02 * legs.hip_sign, 4.15, -2.20);
     return close(state.q.segment<3>(3 * legs.free_rear), ready_to_push, PREPARE_TOLERANCE);
+}
+
+bool SelfRightingFsm::pushed(const RobotState & state, Side side)
+{
+    // The roll ends when the rear foot that pushes leaves the ground. At the
+    // start it may not be on the ground yet. Python does not check that, and
+    // then the roll can end before the push.
+    if (state.foot_contact[side_legs(side).free_rear])
+    {
+        ++rear_count_;
+        return false;
+    }
+    return rear_count_ >= PUSH_STEPS;
 }
 
 bool SelfRightingFsm::feet_landed(const RobotState & state, const ModeStatus & status, Side side)

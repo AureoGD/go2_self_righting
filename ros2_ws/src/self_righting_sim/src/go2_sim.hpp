@@ -22,7 +22,6 @@ struct StartPose
     Vector12 q;
 };
 
-constexpr double FLOOR_HEIGHT = 0.025;   // m, in the scene of the Python simulator
 constexpr double SENSOR_PERIOD = 0.002;  // s, of /lowstate
 
 // The Go2 in MuJoCo with the joint PD of lvlctrl. It starts with the same timing
@@ -56,6 +55,9 @@ public:
     // Vertical force of the floor on each foot (N), in Leg order
     std::array<double, 4> foot_forces() const;
 
+    // m. It is 0.025 in the scene of the Python simulator.
+    double floor_height() const { return floor_height_; }
+
     bool upright() const;
     double time() const { return data_->time; }
 
@@ -66,8 +68,11 @@ private:
 
     std::unique_ptr<mjModel, decltype(&mj_deleteModel)> model_{nullptr, mj_deleteModel};
     std::unique_ptr<mjData, decltype(&mj_deleteData)> data_{nullptr, mj_deleteData};
+    std::array<int, 12> q_index_{};  // of each motor in MuJoCo's qpos
+    std::array<int, 12> v_index_{};  // and in its qvel
     std::array<int, 4> foot_geoms_{};
     int imu_site_{-1};
+    double floor_height_{0.0};
     int steps_{0};  // of physics
     std::function<void(const SensorData &)> on_sensors_;
 

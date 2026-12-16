@@ -30,7 +30,9 @@ constexpr double SAMPLE_PERIOD = 0.002;       // s, to which the two noises refe
 // Feet
 constexpr double CONTACT_FORCE = 15.0;     // N, above it the foot has landed
 constexpr double NO_CONTACT_FORCE = 8.0;   // N, below it the foot has left
-constexpr double FOOT_DISTANCE = 0.03;     // m, higher than this it cannot touch the floor
+// m, higher than this it cannot touch the floor. Not smaller: the height has
+// some cm of error if the shape of the robot is not exact (3 cm made Roll fail).
+constexpr double FOOT_DISTANCE = 0.08;
 constexpr double FORCE_FILTER = 0.005;     // s, time constant
 constexpr double JOINT_DAMPING = 0.1;      // Nm s/rad
 constexpr double FORCE_DAMPING = 1e-3;     // m^2, for legs close to a singular position

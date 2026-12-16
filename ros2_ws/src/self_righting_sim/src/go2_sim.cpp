@@ -23,10 +23,6 @@ constexpr double POSITION_NOISE = 0.001;     // rad
 constexpr double VELOCITY_NOISE = 0.05;      // rad/s
 constexpr double TORQUE_NOISE = 0.3;         // Nm
 
-// Position of the parts of MuJoCo's qpos and qvel
-constexpr int QPOS_JOINTS = 7;
-constexpr int QVEL_JOINTS = 6;
-
 }  // namespace
 
 Go2Sim::Go2Sim(const std::string & scene, const std::string & urdf, double friction)
@@ -38,9 +34,17 @@ Go2Sim::Go2Sim(const std::string & scene, const std::string & urdf, double frict
     {
         throw std::runtime_error("cannot load " + scene + ": " + error);
     }
-    if (model_->nq != QPOS_JOINTS + 12 || model_->nu != 12)
+    if (model_->nq != 7 + 12 || model_->nu != 12)
     {
         throw std::runtime_error(scene + " must have only the Go2, with 12 motors");
+    }
+
+    // The motors are in Unitree order, but the joints may have another one
+    for (int motor = 0; motor < 12; ++motor)
+    {
+        const int joint = model_->actuator_trnid[2 * motor];
+        q_index_[motor] = model_->jnt_qposadr[joint];
+        v_index_[motor] = model_->jnt_dofadr[joint];
     }
 
     model_->opt.timestep = PHYSICS_PERIOD;
@@ -81,8 +85,17 @@ void Go2Sim::reset(const StartPose & pose)
     data_->qpos[4] = orientation.x();
     data_->qpos[5] = orientation.y();
     data_->qpos[6] = orientation.z();
-    Eigen::Map<Vector12>(data_->qpos + QPOS_JOINTS) = pose.q;
+    for (int motor = 0; motor < 12; ++motor)
+    {
+        data_->qpos[q_index_[motor]] = pose.q[motor];
+    }
     mj_forward(model_.get(), data_.get());
+
+    // Height of the floor beside the robot
+    const double above[3] = {1.0, 1.0, 2.0};
+    const double down[3] = {0.0, 0.0, -1.0};
+    int geom = -1;
+    floor_height_ = above[2] - mj_ray(model_.get(), data_.get(), above, down, nullptr, 1, -1, &geom, nullptr);
 
     const JointCommand hold{pose.q, Vector12::Constant(50.0), Vector12::Constant(2.0)};
     for (int i = 0; i < FALL_STEPS; ++i)
@@ -232,8 +245,11 @@ RobotState Go2Sim::state() const
     // MuJoCo gives the angular velocity in the body frame
     state.angular_velocity = state.orientation * Eigen::Map<const Eigen::Vector3d>(qvel + 3);
 
-    state.q = Eigen::Map<const Vector12>(qpos + QPOS_JOINTS);
-    state.dq = Eigen::Map<const Vector12>(qvel + QVEL_JOINTS);
+    for (int motor = 0; motor < 12; ++motor)
+    {
+        state.q[motor] = qpos[q_index_[motor]];
+        state.dq[motor] = qvel[v_index_[motor]];
+    }
     state.torque = torque_;
 
     for (int i = 0; i < data_->ncon; ++i)
