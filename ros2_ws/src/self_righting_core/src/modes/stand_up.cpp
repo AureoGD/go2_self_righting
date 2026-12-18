@@ -15,8 +15,14 @@ constexpr double INF = std::numeric_limits<double>::infinity();
 constexpr int HORIZON = 20;
 const double FRICTION = 0.8 / std::sqrt(2.0);
 constexpr double COM_HEIGHT = 0.18;  // m, above the feet
-constexpr double MIN_FORCE = 30.0;   // N, normal force of each foot
-constexpr double MAX_FORCE = 100.0;  // N
+// N, normal force of each foot. On a slope the uphill feet carry little: with
+// 30 N the MPC had no solution from about 15 degrees.
+constexpr double MIN_FORCE = 5.0;
+constexpr double MAX_FORCE = 150.0;
+// Orientation error. With 1, as in the first version, the torso stayed tilted
+// by about the slope angle.
+constexpr double TILT_WEIGHT = 100.0;
+constexpr double YAW_WEIGHT = 1.0;
 
 // Hard constraints: q_ref, the CoM and the CP inside the hexagon, and the
 // friction and normal force of each foot
@@ -31,16 +37,19 @@ StandUp::StandUp()
       HORIZON, BODY_STATES, HARD, 0,
       {LegRole::FOOT, LegRole::FOOT, LegRole::FOOT, LegRole::FOOT})
 {
-    // Outputs: CoM position, orientation, CoM velocity and angular velocity
-    problem_.Cy.setZero(13, states_ + 12);
+    // Outputs: CoM position, orientation error, CoM velocity and angular
+    // velocity. The orientation error is the vector part of q_ref* (x) q, half
+    // the rotation from the reference in its own frame: x and y tilt, z yaw.
+    // Its rows of Cy change with the reference, in build().
+    problem_.Cy.setZero(12, states_ + 12);
     problem_.Cy.block<3, 3>(0, COM).setIdentity();
-    problem_.Cy.block<4, 4>(3, ORIENTATION).setIdentity();
-    problem_.Cy.block<3, 3>(7, COM_VELOCITY).setIdentity();
-    problem_.Cy.block<3, 3>(10, ANGULAR_VELOCITY).setIdentity();
-    problem_.ref.setZero(HORIZON, 13);
+    problem_.Cy.block<3, 3>(6, COM_VELOCITY).setIdentity();
+    problem_.Cy.block<3, 3>(9, ANGULAR_VELOCITY).setIdentity();
+    problem_.ref.setZero(HORIZON, 12);
 
-    Eigen::VectorXd output_weight(13);
-    output_weight << 1.0, 1.0, 100.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5;
+    Eigen::VectorXd output_weight(12);
+    output_weight << 1.0, 1.0, 100.0, TILT_WEIGHT, TILT_WEIGHT, YAW_WEIGHT,
+        0.5, 0.5, 0.5, 0.5, 0.5, 0.5;
     problem_.Q.assign(HORIZON, output_weight.asDiagonal());
     output_weight.head<3>() << 0.1, 0.1, 10.0;
     problem_.Q.back() = output_weight.asDiagonal();
@@ -79,8 +88,12 @@ bool StandUp::build(const RobotModel & model, const RobotState & state, const Ve
         problem_.ref.col(2).setConstant(center.z() + COM_HEIGHT);
     }
     problem_.ref.leftCols<2>().rowwise() = center.head<2>().transpose();
-    problem_.ref.middleCols<4>(3).rowwise() =
-        orientation_reference(state.orientation).coeffs().transpose();
+    // Orientation error: vector part of q_ref* (x) q = L q, reference 0
+    const Eigen::Quaterniond p = orientation_reference(state.orientation).conjugate();
+    problem_.Cy.block<3, 4>(3, ORIENTATION) <<  // columns x, y, z, w of q
+        p.w(), -p.z(), p.y(), p.x(),
+        p.z(), p.w(), -p.x(), p.y(),
+        -p.y(), p.x(), p.w(), p.z();
 
     // Hard constraints
     problem_.hard_min.head<12>() = model.q_min();

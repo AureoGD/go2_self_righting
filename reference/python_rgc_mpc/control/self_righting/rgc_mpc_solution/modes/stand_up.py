@@ -31,7 +31,7 @@ class StandUp(BaseRGCController):
 
         self.nx = 26  # CoM lin vel (3, 1), CoM ang vel (3, 1), joint pos. (12, 1), CoM pos (3, 1), epsilon (4, 1), gravity (1, 1)
         self.nu = 12  # delta qr (12, 1)
-        self.ny = 13  # CoM position (3, 1), body orientation (4, 1), CoM linear vel. (3, 1), and CoM ang. vel. (3, 1)
+        self.ny = 12  # CoM position (3, 1), orientation error (3, 1), CoM linear vel. (3, 1), and CoM ang. vel. (3, 1)
 
         # Dynamic matrices
         self.A = np.zeros((self.nx, self.nx), dtype=np.float32)
@@ -51,9 +51,11 @@ class StandUp(BaseRGCController):
 
         # OUTPUT MATRIX:
         self.Cy[0:3, 18:21] = np.identity(3)  # z com pos
-        self.Cy[3:7, 21:25] = np.identity(4)  # epsilon
-        self.Cy[7:10, 0:3] = np.identity(3)  # com lin vel
-        self.Cy[10:, 3:6] = np.identity(3)  # com ang vel
+        # Cy[3:6, 21:25]: orientation error, vector part of eps_ref* (x) eps (half the
+        # rotation from the reference in its own frame: x, y tilt and z yaw). Set
+        # in build_reference, because it depends on the reference.
+        self.Cy[6:9, 0:3] = np.identity(3)  # com lin vel
+        self.Cy[9:, 3:6] = np.identity(3)  # com ang vel
 
         # Constraints
         # ground reaction qr (12, 1), CoM projection (6, 1), forces (20, 1)
@@ -75,7 +77,8 @@ class StandUp(BaseRGCController):
 
         # Output weight matrix
         Q_rz = np.diag(np.array([1, 1, 100]))
-        Q_eps = 1 * np.diag(np.array([1, 1, 1, 1]))
+        # With 1 for the 4 quaternion coefficients, the torso stayed tilted by about the slope angle
+        Q_eps = np.diag(np.array([100, 100, 1]))
         Q_dr = 0.5 * np.eye(3)
         Q_omega = 0.5 * np.eye(3)
         Q = block_diag(Q_rz, Q_eps, Q_dr, Q_omega)
@@ -97,8 +100,8 @@ class StandUp(BaseRGCController):
         # ----------------------------------------
         # Constraints
         # ----------------------------------------
-        foot_l = np.array([-np.inf, -np.inf, 0, 0, 30])
-        foot_u = np.array([0, 0, np.inf, np.inf, 100])
+        foot_l = np.array([-np.inf, -np.inf, 0, 0, 5])
+        foot_u = np.array([0, 0, np.inf, np.inf, 150])
 
         # Stack for all 4 feet
         self.f_l = np.tile(foot_l.reshape(-1, 1), (4, 1))
@@ -230,10 +233,12 @@ class StandUp(BaseRGCController):
         r = self.contacts.sum(axis=0) / 4
         if self.first_cont_interation:
             r[2] += self.z_ref
-            ref = np.vstack((r.reshape(3, 1), np.zeros((4, 1)), np.zeros((3, 1)), np.zeros((3, 1))))
+            ref = np.vstack((r.reshape(3, 1), np.zeros((3, 1)), np.zeros((3, 1)), np.zeros((3, 1))))
             self.ref = np.tile(ref, (self.N, 1))
             self.first_cont_interation = False
 
         self.ref.reshape(self.N, self.ny)[:, 0:2] = r[0:2]
-        self.ref.reshape(self.N, self.ny)[:, 3:7] = epsRef  
+        # Orientation error = L(eps_ref*) eps, with reference 0
+        x, y, z, w = -epsRef[0], -epsRef[1], -epsRef[2], epsRef[3]  # eps_ref*
+        self.Cy[3:6, 21:25] = np.array([[w, -z, y, x], [z, w, -x, y], [-y, x, w, z]])  
 
