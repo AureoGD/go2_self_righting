@@ -20,8 +20,13 @@ constexpr double COM_HEIGHT = 0.18;  // m, above the feet
 constexpr double MIN_FORCE = 5.0;
 constexpr double MAX_FORCE = 150.0;
 // Orientation error. With 1, as in the first version, the torso stayed tilted
-// by about the slope angle.
-constexpr double TILT_WEIGHT = 100.0;
+// by about the slope angle. With 100 the robot levelled too hard on 20 degree
+// slopes and lifted its rear feet.
+constexpr double TILT_WEIGHT = 30.0;
+// m, of the CoM, to switch the torso target from the feet plane to level. On
+// the rise alone: with the estimated contact flags, waiting for the four feet
+// often kept the torso parallel to the slope.
+constexpr double LEVEL_RISE = 0.05;
 constexpr double YAW_WEIGHT = 1.0;
 
 // Hard constraints: q_ref, the CoM and the CP inside the hexagon, and the
@@ -86,10 +91,13 @@ bool StandUp::build(const RobotModel & model, const RobotState & state, const Ve
     {
         started_ = true;
         problem_.ref.col(2).setConstant(center.z() + COM_HEIGHT);
+        start_com_z_ = model.com().z();
     }
+    level_ = level_ || model.com().z() - start_com_z_ > LEVEL_RISE;
+    const Eigen::Vector3d normal = level_ ? Eigen::Vector3d::UnitZ() : plane_normal(feet);
     problem_.ref.leftCols<2>().rowwise() = center.head<2>().transpose();
     // Orientation error: vector part of q_ref* (x) q = L q, reference 0
-    const Eigen::Quaterniond p = orientation_reference(state.orientation).conjugate();
+    const Eigen::Quaterniond p = orientation_reference(state.orientation, normal).conjugate();
     problem_.Cy.block<3, 4>(3, ORIENTATION) <<  // columns x, y, z, w of q
         p.w(), -p.z(), p.y(), p.x(),
         p.z(), p.w(), -p.x(), p.y(),

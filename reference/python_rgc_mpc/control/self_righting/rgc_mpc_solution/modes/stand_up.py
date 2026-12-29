@@ -13,6 +13,11 @@ from control.self_righting.rgc_mpc_solution.utils.build_gamma_star import GammaB
 from scipy.spatial.transform import Rotation as R
 
 class StandUp(BaseRGCController):
+    TILT_WEIGHT = 30.0
+    # m, of the CoM, to switch the torso target from the feet plane to level. On
+    # the rise alone: with the estimated contact flags, waiting for the four feet
+    # often kept the torso parallel to the slope.
+    LEVEL_RISE = 0.05
 
     def __init__(self, robot_states, **kwargs):
         super().__init__(robot_states, **kwargs)
@@ -77,8 +82,9 @@ class StandUp(BaseRGCController):
 
         # Output weight matrix
         Q_rz = np.diag(np.array([1, 1, 100]))
-        # With 1 for the 4 quaternion coefficients, the torso stayed tilted by about the slope angle
-        Q_eps = np.diag(np.array([100, 100, 1]))
+        # With 1 for the 4 quaternion coefficients, the torso stayed tilted by about the slope angle.
+        # With 100 the robot levelled too hard on 20 degree slopes and lifted its rear feet.
+        Q_eps = np.diag(np.array([self.TILT_WEIGHT, self.TILT_WEIGHT, 1]))
         Q_dr = 0.5 * np.eye(3)
         Q_omega = 0.5 * np.eye(3)
         Q = block_diag(Q_rz, Q_eps, Q_dr, Q_omega)
@@ -125,6 +131,10 @@ class StandUp(BaseRGCController):
         self.cheby_center_solver = ChebyshevCenterSolver()
 
         self.first_cont_interation = True
+        # Two stages: the torso parallel to the feet while the robot rises, level
+        # once the CoM has risen LEVEL_RISE. The switch is kept.
+        self.level = False
+        self.start_com_z = 0.0
 
         self.terminal = False
 
@@ -228,9 +238,14 @@ class StandUp(BaseRGCController):
     def build_reference(self):
 
         yaw = self.rs.rpy[2]
-        epsRef, _ = eps_reference(current_yaw=yaw, current_epsilon=self.rs.epsilon)
-        epsRef = epsRef.reshape(4,)
         r = self.contacts.sum(axis=0) / 4
+        if self.first_cont_interation:
+            self.start_com_z = self.rs.r_pos[2]
+        if not self.level:
+            self.level = self.rs.r_pos[2] - self.start_com_z > self.LEVEL_RISE
+        normal = None if self.level else plane_normal(self.contacts)[0]
+        epsRef, _ = eps_reference(current_yaw=yaw, plane_normal=normal, current_epsilon=self.rs.epsilon)
+        epsRef = epsRef.reshape(4,)
         if self.first_cont_interation:
             r[2] += self.z_ref
             ref = np.vstack((r.reshape(3, 1), np.zeros((3, 1)), np.zeros((3, 1)), np.zeros((3, 1))))
