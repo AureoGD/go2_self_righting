@@ -172,9 +172,13 @@ class PrepareCCW(BaseRGCController):
         f_cte_l = np.array([-np.inf, -np.inf])
         f_cte_u = np.array([np.inf, np.inf])
 
+        # Force of the ground from the torque without the gravity compensation
+        # of the leg: with it the estimate was about 10 N off, and on slopes the
+        # shoulders did not reach the 30 N limit.
+        tau_contact = self.cs.tau - self.pin_engine.gravity()
         J = self.pin_engine.linear_leg_jacobian("FL", "thigh")
         J_inv = np.linalg.pinv(J).T
-        self.rs.force_shoulder[1] = -J_inv @ self.cs.tau[3:6]
+        self.rs.force_shoulder[1] = -J_inv @ tau_contact[3:6]
         if np.linalg.norm(self.rs.force_shoulder[1]) > 30:
             self.fr_count += 1
 
@@ -188,7 +192,7 @@ class PrepareCCW(BaseRGCController):
 
         J = self.pin_engine.linear_leg_jacobian("RL", "thigh")
         J_inv = np.linalg.pinv(J).T
-        self.rs.force_shoulder[3] = -J_inv @ self.cs.tau[9:]
+        self.rs.force_shoulder[3] = -J_inv @ tau_contact[9:]
         if np.linalg.norm(self.rs.force_shoulder[3]) > 30:
             F = -J_inv @ self.L[9:12, :]
             Ccs[8, :] = F[2, :].copy()

@@ -62,7 +62,9 @@ void expect_same(const Eigen::MatrixXd & actual, const Eigen::MatrixXd & expecte
         {
             if (actual(r, c) != expected(r, c))  // false for equal infinities
             {
-                ASSERT_NEAR(actual(r, c), expected(r, c), 3e-6 * largest)
+                // Python computes in float32: through the pseudo-inverse of the
+                // contact Jacobian (friction rows of Settle) it differs up to 5e-6.
+                ASSERT_NEAR(actual(r, c), expected(r, c), 1e-5 * largest)
                     << what << " row " << r << " column " << c;
             }
         }

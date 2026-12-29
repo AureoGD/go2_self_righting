@@ -65,10 +65,14 @@ bool Prepare::build(const RobotModel & model, const RobotState & state, const Ve
 
     limit_knee(model, state);
 
+    // Without the gravity compensation of the leg, which is not a force of the
+    // ground: with it the estimate was about 10 N off, and on slopes the
+    // shoulders did not reach LOADED.
+    const Vector12 contact_torque = state.torque - model.gravity();
     status_.front_shoulder_force = -torque_to_shoulder_force(model, legs_.pivot_front) *
-                                   state.torque.segment<3>(3 * legs_.pivot_front);
+                                   contact_torque.segment<3>(3 * legs_.pivot_front);
     status_.rear_shoulder_force = -torque_to_shoulder_force(model, legs_.pivot_rear) *
-                                  state.torque.segment<3>(3 * legs_.pivot_rear);
+                                  contact_torque.segment<3>(3 * legs_.pivot_rear);
     if (status_.front_shoulder_force.norm() > LOADED)
     {
         ++front_loaded_steps_;
