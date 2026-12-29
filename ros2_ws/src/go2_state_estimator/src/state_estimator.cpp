@@ -5,6 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include <pinocchio/algorithm/center-of-mass.hpp>
 #include <pinocchio/algorithm/joint-configuration.hpp>
 #include <pinocchio/algorithm/kinematics.hpp>
 #include <pinocchio/algorithm/rnea.hpp>
@@ -36,6 +37,17 @@ constexpr double FOOT_DISTANCE = 0.08;
 constexpr double FORCE_FILTER = 0.005;     // s, time constant
 constexpr double JOINT_DAMPING = 0.1;      // Nm s/rad
 constexpr double FORCE_DAMPING = 1e-3;     // m^2, for legs close to a singular position
+
+// Floor plane: the face of the robot's convex hull under the CoM
+constexpr int PLANE_CANDIDATES = 12;       // lowest points tried as corners of that face
+constexpr double SUPPORT_TOLERANCE = 0.005;  // m, points this far below a face still allow it
+constexpr double MIN_FACE_AREA = 0.002;    // m^2, smaller triangles give no normal
+constexpr double FIT_DISTANCE = 0.02;      // m, points this close to the face are refitted
+constexpr double MIN_SPREAD = 0.02;        // m, RMS width of the refitted points across their line
+const double MAX_SLOPE = std::cos(35.0 * M_PI / 180.0);  // cosine, steeper faces are not the floor
+constexpr double PLANE_FILTER = 0.1;       // s, time constant
+constexpr double PLANE_SPEED = 0.3;        // m/s, the plane changes only below this speed of the base
+constexpr double PLANE_ROTATION = 1.0;     // rad/s, and this rotation
 
 }  // namespace
 
@@ -77,6 +89,7 @@ void StateEstimator::reset()
     state_ = RobotState();
     foot_forces_.fill(0.0);
     imu_velocity_.reset();
+    normal_ = Eigen::Vector3d::UnitZ();
 }
 
 const RobotState & StateEstimator::update(const SensorData & sensors, double dt)
@@ -113,17 +126,95 @@ void StateEstimator::update_kinematics(const SensorData & sensors)
     pinocchio::forwardKinematics(model_, data_, q_, v_);
 }
 
+// The robot rests on the face of its convex hull that is
+// under the CoM. Of the lowest points, every triangle with all the points above
+// it is a supporting face; the floor is the one highest under the CoM. Then the
+// plane is refitted through all the points near that face.
+void StateEstimator::update_plane(double dt)
+{
+    if (state_.base_velocity.norm() > PLANE_SPEED || state_.angular_velocity.norm() > PLANE_ROTATION)
+    {
+        return;  // the robot rolls or falls: its lowest face need not be on the floor
+    }
+    std::vector<Eigen::Vector3d> points;
+    points.reserve(shape_.size());
+    for (const Disc & disc : shape_)
+    {
+        const pinocchio::SE3 & pose = data_.oMi[bodies_[disc.body]];
+        points.push_back(lowest_point(disc, pose.rotation(), pose.translation(), normal_));
+    }
+    std::vector<int> order(points.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = static_cast<int>(i);
+    const int candidates = std::min<int>(PLANE_CANDIDATES, static_cast<int>(points.size()));
+    std::partial_sort(order.begin(), order.begin() + candidates, order.end(),
+                      [&](int a, int b) { return normal_.dot(points[a]) < normal_.dot(points[b]); });
+    const Eigen::Vector3d com = pinocchio::centerOfMass(model_, data_, q_);
+
+    Eigen::Vector3d best_normal = Eigen::Vector3d::Zero();
+    Eigen::Vector3d best_point = Eigen::Vector3d::Zero();
+    double best_height = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < candidates; ++i)
+        for (int j = i + 1; j < candidates; ++j)
+            for (int k = j + 1; k < candidates; ++k)
+            {
+                const Eigen::Vector3d & a = points[order[i]];
+                Eigen::Vector3d n = (points[order[j]] - a).cross(points[order[k]] - a);
+                if (0.5 * n.norm() < MIN_FACE_AREA) continue;
+                n.normalize();
+                if (n.z() < 0.0) n = -n;
+                if (n.z() < MAX_SLOPE) continue;
+                bool supports = true;
+                for (const Eigen::Vector3d & p : points)
+                {
+                    if (n.dot(p - a) < -SUPPORT_TOLERANCE) { supports = false; break; }
+                }
+                if (!supports) continue;
+                // Height of this plane under the CoM
+                const double height = a.z() - (n.x() * (com.x() - a.x()) + n.y() * (com.y() - a.y())) / n.z();
+                if (height > best_height)
+                {
+                    best_height = height;
+                    best_normal = n;
+                    best_point = a;
+                }
+            }
+    if (!std::isfinite(best_height)) return;
+
+    // Refit through the points near the face, if they span an area
+    std::vector<Eigen::Vector3d> near;
+    for (const Eigen::Vector3d & p : points)
+    {
+        if (std::abs(best_normal.dot(p - best_point)) < FIT_DISTANCE) near.push_back(p);
+    }
+    Eigen::Vector3d normal = best_normal;
+    if (near.size() >= 3)
+    {
+        Eigen::MatrixXd centered(3, near.size());
+        for (std::size_t i = 0; i < near.size(); ++i) centered.col(i) = near[i];
+        centered.colwise() -= centered.rowwise().mean().eval();
+        const Eigen::JacobiSVD<Eigen::MatrixXd> svd(centered, Eigen::ComputeFullU);
+        if (svd.singularValues()[1] / std::sqrt(static_cast<double>(near.size())) > MIN_SPREAD)
+        {
+            normal = svd.matrixU().col(2);
+            if (normal.z() < 0.0) normal = -normal;
+        }
+    }
+    normal_ = (normal_ + dt / (dt + PLANE_FILTER) * (normal - normal_)).normalized();
+}
+
 void StateEstimator::update_base(const SensorData & sensors, double dt)
 {
-    // Height: the lowest point is on the floor
+    update_plane(dt);
+
+    // Height: the lowest point (along the normal of the floor) is on the floor
     std::vector<Eigen::Vector3d> points;
     points.reserve(shape_.size());
     double lowest = std::numeric_limits<double>::infinity();
     for (const Disc & disc : shape_)
     {
         const pinocchio::SE3 & pose = data_.oMi[bodies_[disc.body]];
-        points.push_back(lowest_point(disc, pose.rotation(), pose.translation()));
-        lowest = std::min(lowest, points.back().z());
+        points.push_back(lowest_point(disc, pose.rotation(), pose.translation(), normal_));
+        lowest = std::min(lowest, normal_.dot(points.back()));
     }
 
     // Prediction of the velocity of the IMU, where the accelerometer is
@@ -145,7 +236,7 @@ void StateEstimator::update_base(const SensorData & sensors, double dt)
     double best_weight = 0.0;
     for (std::size_t i = 0; i < points.size(); ++i)
     {
-        if (points[i].z() - lowest < FLOOR_DISTANCE)
+        if (normal_.dot(points[i]) - lowest < FLOOR_DISTANCE)
         {
             const pinocchio::JointIndex body = bodies_[shape_[i].body];
             const pinocchio::Motion motion = data_.oMi[body].act(data_.v[body]);
@@ -171,7 +262,10 @@ void StateEstimator::update_base(const SensorData & sensors, double dt)
 
     state_.base_velocity = *imu_velocity_ + imu_to_base;
     state_.base_position.head<2>() += dt * state_.base_velocity.head<2>();
-    state_.base_position.z() = -lowest;
+    // On the floor, the plane through the origin: normal . (base + lowest point) = 0
+    const Eigen::Vector3d & n = normal_;
+    state_.base_position.z() =
+        (-lowest - n.x() * state_.base_position.x() - n.y() * state_.base_position.y()) / n.z();
 }
 
 void StateEstimator::update_feet(const SensorData & sensors, double dt)
@@ -187,7 +281,7 @@ void StateEstimator::update_feet(const SensorData & sensors, double dt)
     {
         const pinocchio::SE3 & calf = data_.oMi[bodies_[1 + 3 * leg + 2]];
         const Eigen::Vector3d foot =
-            calf.act(FOOT_CENTRE) - FOOT_RADIUS * Eigen::Vector3d::UnitZ();
+            calf.act(FOOT_CENTRE) - FOOT_RADIUS * normal_;
 
         Eigen::Matrix3d jacobian;
         for (int joint = 0; joint < 3; ++joint)
@@ -203,13 +297,13 @@ void StateEstimator::update_feet(const SensorData & sensors, double dt)
                                         sensors.torque.segment<3>(3 * leg);
         const Eigen::Matrix3d damped =
             jacobian * jacobian.transpose() + FORCE_DAMPING * Eigen::Matrix3d::Identity();
-        const double force = damped.ldlt().solve(jacobian * missing).z();
+        const double force = damped.ldlt().solve(jacobian * missing).dot(normal_);
 
         foot_forces_[leg] += dt / (dt + FORCE_FILTER) * (force - foot_forces_[leg]);
 
         // The knee or the thigh on the floor also change the torques: the foot
         // must be near the floor too.
-        const bool near_floor = state_.base_position.z() + foot.z() < FOOT_DISTANCE;
+        const bool near_floor = normal_.dot(state_.base_position + foot) < FOOT_DISTANCE;
         if (foot_forces_[leg] > CONTACT_FORCE && near_floor)
         {
             state_.foot_contact[leg] = true;

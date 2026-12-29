@@ -2,7 +2,7 @@
 <package format="3">
   <name>go2_state_estimator</name>
   <version>0.0.1</version>
-  <description>State of the Go2 from its IMU and joint sensors, on a flat floor. Plain C++ library, no ROS.</description>
+  <description>State of the Go2 from its IMU and joint sensors, on a flat floor or a slope. Plain C++ library, no ROS.</description>
 
   <maintainer email="aureogd@gmail.com">AureoGD</maintainer>
   <license>Apache-2.0</license>

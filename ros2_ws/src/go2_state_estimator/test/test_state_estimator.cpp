@@ -73,3 +73,63 @@ TEST(StateEstimator, FootForceFromTheTorque)
     EXPECT_TRUE(estimator.state().foot_contact[RL]);
     EXPECT_FALSE(estimator.state().foot_contact[FR]);
 }
+
+// The floor plane, from the face of the robot under the CoM
+namespace
+{
+
+// Rest on a plane tilted by `roll` about x, with the four feet loaded
+SensorData at_rest_loaded(double roll)
+{
+    SensorData sensors = at_rest(roll);
+    for (const Leg leg : LEGS)
+    {
+        sensors.torque[3 * leg + 2] = 40.0 * 0.213 * std::sin(0.8);
+    }
+    return sensors;
+}
+
+}  // namespace
+
+TEST(StateEstimator, FloorPlaneOnASlope)
+{
+    const double slope = 15.0 * M_PI / 180.0;
+    for (const double roll : {slope, M_PI + slope})  // standing, and on the back
+    {
+        StateEstimator estimator(URDF_FILE);
+        const SensorData sensors = at_rest_loaded(roll);
+        for (int i = 0; i < 1000; ++i)
+        {
+            estimator.update(sensors, DT);
+        }
+        EXPECT_LT(estimator.state().base_velocity.norm(), 0.03);
+        // In the body frame: standing, the plane of the feet; on the back, the
+        // face through the top of the head and the rear of the body, tilted about
+        // 4 degrees in pitch but not in roll.
+        const Eigen::Vector3d body = sensors.orientation.inverse() * estimator.floor_normal();
+        if (roll < M_PI)
+        {
+            EXPECT_GT(body.z(), std::cos(0.5 * M_PI / 180.0));
+            for (const Leg leg : LEGS)
+            {
+                EXPECT_TRUE(estimator.state().foot_contact[leg]) << "leg " << leg;
+            }
+        }
+        else
+        {
+            EXPECT_NEAR(body.y(), 0.0, 1e-3);
+            EXPECT_LT(body.z(), -std::cos(6.0 * M_PI / 180.0));
+        }
+    }
+}
+
+TEST(StateEstimator, FloorPlaneOnFlatGround)
+{
+    StateEstimator estimator(URDF_FILE);
+    const SensorData sensors = at_rest_loaded(0.0);
+    for (int i = 0; i < 1000; ++i)
+    {
+        estimator.update(sensors, DT);
+    }
+    EXPECT_GT(estimator.floor_normal().z(), std::cos(0.5 * M_PI / 180.0));
+}

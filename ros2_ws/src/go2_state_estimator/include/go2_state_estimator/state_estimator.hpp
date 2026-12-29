@@ -26,10 +26,13 @@ struct SensorData
     Vector12 torque = Vector12::Zero();
 };
 
-// State of the robot on a flat and horizontal floor at height zero. Works in
-// any posture, also upside down:
+// State of the robot on a flat floor, horizontal or a slope, through the
+// origin. Works in any posture, also upside down:
 //
-//   height    the lowest point of the robot is on the floor
+//   floor     the face of the robot's convex hull under the CoM, while the
+//             robot is nearly still
+//   height    the lowest point of the robot (along the normal of the floor)
+//             is on the floor
 //   velocity  integral of the accelerometer, corrected with the points on the
 //             floor, which do not move (Kalman filter)
 //   feet      the joint torques that the motion without contact does not
@@ -49,12 +52,17 @@ public:
 
     const RobotState & state() const { return state_; }
 
-    // Vertical force of the floor on each foot (N), in Leg order
+    // Normal force of the floor on each foot (N), in Leg order
     const std::array<double, 4> & foot_forces() const { return foot_forces_; }
+
+    // Normal of the floor (world axes). The floor is the plane through the
+    // origin with this normal.
+    const Eigen::Vector3d & floor_normal() const { return normal_; }
 
 private:
     void update_kinematics(const SensorData & sensors);
     void update_base(const SensorData & sensors, double dt);
+    void update_plane(double dt);
     void update_feet(const SensorData & sensors, double dt);
 
     pinocchio::Model model_;  // without gravity: the accelerometer measures it
@@ -72,6 +80,7 @@ private:
     std::array<double, 4> foot_forces_{};
     std::optional<Eigen::Vector3d> imu_velocity_;  // empty before the first measurement
     double variance_{0.0};                         // of each component of imu_velocity_
+    Eigen::Vector3d normal_ = Eigen::Vector3d::UnitZ();  // of the floor
 };
 
 }  // namespace self_righting

@@ -73,15 +73,15 @@ std::vector<Disc> go2_shape()
 }
 
 Eigen::Vector3d lowest_point(
-    const Disc & disc, const Eigen::Matrix3d & rotation, const Eigen::Vector3d & position)
+    const Disc & disc, const Eigen::Matrix3d & rotation, const Eigen::Vector3d & position,
+    const Eigen::Vector3d & up)
 {
-    Eigen::Vector3d point = position + rotation * disc.centre;
-    point.z() -= disc.edge;
+    Eigen::Vector3d point = position + rotation * disc.centre - disc.edge * up;
     if (disc.radius > 0.0)
     {
-        // Steepest way down inside the disc. A horizontal disc has none.
+        // Steepest way down inside the disc. A disc parallel to the floor has none.
         const Eigen::Vector3d normal = rotation * disc.normal;
-        const Eigen::Vector3d down = normal.z() * normal - Eigen::Vector3d::UnitZ();
+        const Eigen::Vector3d down = normal.dot(up) * normal - up;
         const double length = down.norm();
         if (length > 1e-3)
         {
