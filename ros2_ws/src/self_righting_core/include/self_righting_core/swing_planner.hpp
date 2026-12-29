@@ -16,6 +16,7 @@ public:
     void start(
         const Eigen::Vector3d & foot, const Eigen::Vector3d & middle, const Eigen::Vector3d & end);
     void move_end(const Eigen::Vector3d & end);
+    const Eigen::Vector3d & end() const { return points_[4]; }
 
     // Foot positions over the MPC horizon, one per row
     Eigen::MatrixX3d sample(const Eigen::Vector3d & foot, int horizon, double dt);
@@ -50,6 +51,9 @@ public:
     // What is missing to the end of the path
     const Eigen::Vector3d & front_error() const { return front_error_; }
     const Eigen::Vector3d & rear_error() const { return rear_error_; }
+    // Where the free feet land
+    const Eigen::Vector3d & front_end() const { return front_.end(); }
+    const Eigen::Vector3d & rear_end() const { return rear_.end(); }
 
 private:
     int horizon_;

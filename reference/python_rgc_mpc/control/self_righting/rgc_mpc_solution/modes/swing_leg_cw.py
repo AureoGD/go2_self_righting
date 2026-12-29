@@ -11,6 +11,11 @@ from control.self_righting.rgc_mpc_solution.constraints.support_polytope import 
 
 
 class SwingLegCW(BaseRGCController):
+    FREE_LEG_KD = 2.0
+    CP_MARGIN = 0.01  # m
+    # Weight of the CoM and CP rows once the CoM has crossed (0.1 before). With
+    # 10 the robot stopped rolling and fell back on slopes.
+    CROSSED_WEIGHT = 0.3
 
     def __init__(self, robot_states, **kwargs):
         super().__init__(robot_states, **kwargs)
@@ -40,8 +45,9 @@ class SwingLegCW(BaseRGCController):
 
         self.Kp_vec = np.ones(12) * self.kp
         self.Kd_vec = np.ones(12) * self.kd
-        self.Kd_vec[3:6] = self.kd / 10.0
-        self.Kd_vec[9:12] = self.kd / 10.0
+        # Free legs: kd 2.0 (0.3 before), tested on slopes up to 20 degrees
+        self.Kd_vec[3:6] = self.FREE_LEG_KD
+        self.Kd_vec[9:12] = self.FREE_LEG_KD
 
         self.Kp_mtx = np.diag(self.Kp_vec)
         self.Kd_mtx = np.diag(self.Kd_vec)
@@ -246,20 +252,26 @@ class SwingLegCW(BaseRGCController):
         self.Ccs[0, 0:3] = coeff_drcom
         self.Ccs[0, 18:21] = coeff_rcom
 
-        A, bu, bl = support_polytope(self.contacts)
+        # The CoM and the CP inside the support the robot will have once the free
+        # feet land: the pivot feet and the landing points of the free feet. The
+        # CP with a margin.
+        landing = np.array([self.contacts[0, :], self.leg_path.front.ref_final,
+                            self.leg_path.rear.ref_final, self.contacts[3, :]])
+        A, bu, bl = support_polytope(landing)
+        bu_cp = bu - self.CP_MARGIN * np.linalg.norm(A, axis=1)
 
         self.Ccs[1:5, 18:20] = A
         self.Ccs[5:, 18:20] = A
         self.Ccs[5:, 0:2] = A / omega_0
 
         l = np.vstack((np.array([l_csi]).reshape(-1, 1), bl.reshape(-1, 1), bl.reshape(-1, 1)))
-        u = np.vstack((np.array([np.inf]).reshape(-1, 1), bu.reshape(-1, 1), bu.reshape(-1, 1)))
+        u = np.vstack((np.array([np.inf]).reshape(-1, 1), bu.reshape(-1, 1), bu_cp.reshape(-1, 1)))
 
         self.lcs = np.tile(l, (self.N, 1))
         self.ucs = np.tile(u, (self.N, 1))
 
         if self.capture_point.com_crossed and not self.crossed_once:
-            self.wcs.reshape(self.N, self.ncs)[:,1:]*=100
+            self.wcs.reshape(self.N, self.ncs)[:, 1:] = self.CROSSED_WEIGHT
             self.crossed_once = True
 
         Phi_cs = np.zeros((self.ncs * self.N, self.nx + self.nu))

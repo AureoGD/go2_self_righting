@@ -24,6 +24,11 @@ constexpr int COM_INSIDE = 1;
 constexpr int CP_INSIDE = 5;
 constexpr int SOFT = 9;
 
+// Free legs: kd 2.0 (0.3 before), tested on slopes up to 20 degrees
+constexpr double FREE_LEG_KD = 2.0;
+constexpr double CP_MARGIN = 0.01;      // m
+constexpr double CROSSED_WEIGHT = 0.3;  // of the CoM and CP rows once the CoM has crossed
+
 LegRoles roles(const SideLegs & legs)
 {
     LegRoles roles;
@@ -45,8 +50,8 @@ Swing::Swing(Side side)
 {
     for (const Leg leg : {legs_.free_front, legs_.free_rear})
     {
-        kd_.segment<3>(3 * leg).setConstant(0.3);
-        free_joint_speed_.segment<3>(3 * leg).setConstant(kp_[3 * leg] / (0.3 + JOINT_DAMPING));
+        kd_.segment<3>(3 * leg).setConstant(FREE_LEG_KD);
+        free_joint_speed_.segment<3>(3 * leg).setConstant(kp_[3 * leg] / (FREE_LEG_KD + JOINT_DAMPING));
     }
 
     // Outputs: orientation, hips of the pivot legs and free feet
@@ -114,6 +119,15 @@ bool Swing::build(const RobotModel & model, const RobotState & state, const Vect
     problem_.hard_min << model.q_min(), -model.torque_max();
     problem_.hard_max << model.q_max(), model.torque_max();
 
+    // The CoM and the CP inside the support the robot will have once the free
+    // feet land: the pivot feet and the landing points of the free feet. The CP
+    // with a margin.
+    const Points landing = {contacts[0], planner_.front_end(), planner_.rear_end(), contacts[3]};
+    if (!support_polygon(landing, polygon))
+    {
+        return false;
+    }
+
     // Soft constraints
     const double omega_0 = capture_point_.omega_0();
     const Eigen::RowVector3d normal = capture_point_.normal().transpose();
@@ -125,9 +139,11 @@ bool Swing::build(const RobotModel & model, const RobotState & state, const Vect
     problem_.C_soft.block<4, 2>(CP_INSIDE, COM) = polygon.A;
     problem_.C_soft.block<4, 2>(CP_INSIDE, COM_VELOCITY) = polygon.A / omega_0;
     problem_.soft_max.tail<8>() << polygon.b, polygon.b;
+    problem_.soft_max.tail<4>() -= CP_MARGIN * polygon.A.rowwise().norm();
 
-    // Once the CoM has crossed, it must not leave the contacts.
-    problem_.soft_weight.tail<8>().setConstant(capture_point_.com_crossed() ? 10.0 : 0.1);
+    // Once the CoM has crossed, it must not leave the support. With 10 instead of
+    // CROSSED_WEIGHT the robot stopped rolling and fell back on slopes.
+    problem_.soft_weight.tail<8>().setConstant(capture_point_.com_crossed() ? CROSSED_WEIGHT : 0.1);
     return true;
 }
 
