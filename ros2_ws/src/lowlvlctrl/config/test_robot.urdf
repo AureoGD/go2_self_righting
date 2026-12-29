@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<robot name="lvlctrl_test">
+<robot name="lowlvlctrl_test">
 
   <link name="base_link"/>
   <link name="dummy_link"/>

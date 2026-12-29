@@ -1,10 +1,10 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>lvlctrl</name>
+  <name>lowlvlctrl</name>
   <version>0.0.1</version>
-  <description>LVLCTRL controller for Unitree Go2</description>
+  <description>LowLvlCtrl controller for Unitree Go2</description>
 
-  <maintainer email="07219858906@corp.udesc.br">LVLCTRL Project</maintainer>
+  <maintainer email="07219858906@corp.udesc.br">LowLvlCtrl Project</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

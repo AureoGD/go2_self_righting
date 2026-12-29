@@ -1,19 +1,19 @@
-# lvlctrl
+# lowlvlctrl
 
 Joint PD with gravity compensation, at 500 Hz:
 
     torque = kp (q_ref - q) + kd (dq_ref - dq) + tau_ref + gravity
 
-It reads `/lowstate` and the reference `/lvlctrl_ref`, and sends torques in `/lowcmd`.
+It reads `/lowstate` and the reference `/lowlvlctrl_ref`, and sends torques in `/lowcmd`.
 
 ## Delay
 
 In `self_righting_sim`, the self-righting works if the torque is applied up to
 3 ms after its measurement, and fails with 4 ms (`run_tests --delay 3`, with
-the estimator and noise). To measure the part of `lvlctrl` on a computer, with
-the robot and the simulator **off** and `lvlctrl` active:
+the estimator and noise). To measure the part of `lowlvlctrl` on a computer, with
+the robot and the simulator **off** and `lowlvlctrl` active:
 
-    ros2 run lvlctrl measure_delay
+    ros2 run lowlvlctrl measure_delay
 
 Most of the delay is the wait for the next cycle, so it changes every time the
 programs start: the development workstation gives medians from 0.2 to 1.4 ms,

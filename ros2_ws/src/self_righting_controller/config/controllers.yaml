@@ -1,4 +1,4 @@
-# Used together with the controllers.yaml of lvlctrl
+# Used together with the controllers.yaml of lowlvlctrl
 controller_manager:
   ros__parameters:
     self_righting_controller:

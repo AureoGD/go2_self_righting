@@ -65,7 +65,7 @@ int main(int argc, char ** argv)
     const auto state_pub =
         node->create_publisher<LowState>("/lowstate", rclcpp::QoS(1).reliable());
     const auto reference_pub =
-        node->create_publisher<LowCmd>("/lvlctrl_ref", rclcpp::QoS(1).reliable());
+        node->create_publisher<LowCmd>("/lowlvlctrl_ref", rclcpp::QoS(1).reliable());
 
     const auto command_sub = node->create_subscription<LowCmd>(
         "/lowcmd", rclcpp::QoS(1).best_effort(), [&](const LowCmd::SharedPtr msg) {

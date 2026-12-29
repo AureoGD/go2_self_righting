@@ -1,8 +1,8 @@
 // ros2_control controller of the self-righting.
 //
-//   /lowstate  ->  estimator (500 Hz)  ->  FSM and MPC (100 Hz)  ->  /lvlctrl_ref
+//   /lowstate  ->  estimator (500 Hz)  ->  FSM and MPC (100 Hz)  ->  /lowlvlctrl_ref
 //
-// The MPC is too slow for update(), which shares its 500 Hz loop with lvlctrl.
+// The MPC is too slow for update(), which shares its 500 Hz loop with lowlvlctrl.
 // So update() only runs the estimator and wakes up a worker thread, which runs
 // the FSM and the MPC. Until ~/start is called, the robot holds its position.
 
@@ -109,7 +109,7 @@ public:
         return CallbackReturn::SUCCESS;
     }
 
-    // The robot is read and commanded with topics, as in lvlctrl.
+    // The robot is read and commanded with topics, as in lowlvlctrl.
     InterfaceConfiguration command_interface_configuration() const override
     {
         return {controller_interface::interface_configuration_type::NONE, {}};
@@ -138,7 +138,7 @@ public:
         const auto node = get_node();
         samples_.writeFromNonRT(Sample());
         reference_pub_ = node->create_publisher<LowCmd>(
-            "/lvlctrl_ref", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
+            "/lowlvlctrl_ref", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
         state_sub_ = node->create_subscription<LowState>("/lowstate",
             rclcpp::QoS(rclcpp::KeepLast(1)).reliable(),
             [this](const LowState::SharedPtr msg) { on_state(*msg); });
@@ -170,7 +170,7 @@ public:
         return CallbackReturn::SUCCESS;
     }
 
-    // Without references lvlctrl stops after its timeout.
+    // Without references lowlvlctrl stops after its timeout.
     CallbackReturn on_deactivate(const rclcpp_lifecycle::State &) override
     {
         active_ = false;
@@ -318,7 +318,7 @@ private:
             }
             catch (const std::exception & error)
             {
-                // An exception here would also end lvlctrl, which is in this process.
+                // An exception here would also end lowlvlctrl, which is in this process.
                 RCLCPP_ERROR(logger(),
                     "No more references, activate the controller again: %s", error.what());
                 active_ = false;
@@ -375,7 +375,7 @@ private:
         const std::optional<RobotState> state = recent_state();
         if (!state)
         {
-            // Without references lvlctrl stops after its timeout.
+            // Without references lowlvlctrl stops after its timeout.
             stop("there is no /lowstate");
             q_ref_.reset();
             return;
@@ -400,7 +400,7 @@ private:
         }
         else if (!q_ref_ || (*q_ref_ - state->q).cwiseAbs().maxCoeff() > HOLD_TOLERANCE)
         {
-            // The robot was moved, for example before lvlctrl was active: do not
+            // The robot was moved, for example before lowlvlctrl was active: do not
             // pull it back.
             q_ref_ = state->q;
             scheduler_->reset(*q_ref_);
@@ -434,7 +434,7 @@ private:
             motor.kp = static_cast<float>(command.kp[joint]);
             motor.kd = static_cast<float>(command.kd[joint]);
         }
-        reference_pub_->publish(msg);  // lvlctrl adds the gravity torque
+        reference_pub_->publish(msg);  // lowlvlctrl adds the gravity torque
     }
 
     rclcpp::Publisher<LowCmd>::SharedPtr reference_pub_;

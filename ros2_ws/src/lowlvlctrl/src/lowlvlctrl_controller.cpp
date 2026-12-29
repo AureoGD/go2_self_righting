@@ -1,5 +1,5 @@
 
-#include "lvlctrl/lvlctrl_controller.hpp"
+#include "lowlvlctrl/lowlvlctrl_controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -215,15 +215,15 @@ void initialize_lowcmd(unitree_go::msg::LowCmd & cmd)
 }  // namespace
 
 
-namespace lvlctrl
+namespace lowlvlctrl
 {
 
 // ================================================================
 // Initialization
 // ================================================================
 
-LVLCTRLController::CallbackReturn
-LVLCTRLController::on_init()
+LowLvlCtrlController::CallbackReturn
+LowLvlCtrlController::on_init()
 {
     auto_declare<std::string>("urdf_path", "");
     auto_declare<double>("state_timeout", 0.1);
@@ -237,8 +237,8 @@ LVLCTRLController::on_init()
 // Configure
 // ================================================================
 
-LVLCTRLController::CallbackReturn
-LVLCTRLController::on_configure(
+LowLvlCtrlController::CallbackReturn
+LowLvlCtrlController::on_configure(
     const rclcpp_lifecycle::State &)
 {
     urdf_path_ = get_node()->get_parameter("urdf_path").as_string();
@@ -255,7 +255,7 @@ LVLCTRLController::on_configure(
     {
         RCLCPP_ERROR(
             get_node()->get_logger(),
-            "Invalid LVLCTRL configuration.");
+            "Invalid LowLvlCtrl configuration.");
 
         return CallbackReturn::ERROR;
     }
@@ -328,16 +328,16 @@ LVLCTRLController::on_configure(
             "/lowstate",
             rclcpp::QoS(rclcpp::KeepLast(1)).reliable(),
             std::bind(
-                &LVLCTRLController::lowstate_callback,
+                &LowLvlCtrlController::lowstate_callback,
                 this,
                 std::placeholders::_1));
 
     reference_sub_ =
         get_node()->create_subscription<unitree_go::msg::LowCmd>(
-            "/lvlctrl_ref",
+            "/lowlvlctrl_ref",
             rclcpp::QoS(rclcpp::KeepLast(1)).reliable(),
             std::bind(
-                &LVLCTRLController::reference_callback,
+                &LowLvlCtrlController::reference_callback,
                 this,
                 std::placeholders::_1));
 
@@ -361,7 +361,7 @@ LVLCTRLController::on_configure(
 
     RCLCPP_INFO(
         get_node()->get_logger(),
-        "LVLCTRL configured: 12 joints, Pinocchio nq=%d nv=%d.",
+        "LowLvlCtrl configured: 12 joints, Pinocchio nq=%d nv=%d.",
         static_cast<int>(model_.nq),
         static_cast<int>(model_.nv));
 
@@ -373,20 +373,20 @@ LVLCTRLController::on_configure(
 // Activate / deactivate
 // ================================================================
 
-LVLCTRLController::CallbackReturn
-LVLCTRLController::on_activate(
+LowLvlCtrlController::CallbackReturn
+LowLvlCtrlController::on_activate(
     const rclcpp_lifecycle::State &)
 {
     RCLCPP_INFO(
         get_node()->get_logger(),
-        "LVLCTRL activated.");
+        "LowLvlCtrl activated.");
 
     return CallbackReturn::SUCCESS;
 }
 
 
-LVLCTRLController::CallbackReturn
-LVLCTRLController::on_deactivate(
+LowLvlCtrlController::CallbackReturn
+LowLvlCtrlController::on_deactivate(
     const rclcpp_lifecycle::State &)
 {
     // The simulator keeps applying the last command it received, so
@@ -412,7 +412,7 @@ LVLCTRLController::on_deactivate(
 
     RCLCPP_INFO(
         get_node()->get_logger(),
-        "LVLCTRL deactivated.");
+        "LowLvlCtrl deactivated.");
 
     return CallbackReturn::SUCCESS;
 }
@@ -422,8 +422,8 @@ LVLCTRLController::on_deactivate(
 // Cleanup
 // ================================================================
 
-LVLCTRLController::CallbackReturn
-LVLCTRLController::on_cleanup(
+LowLvlCtrlController::CallbackReturn
+LowLvlCtrlController::on_cleanup(
     const rclcpp_lifecycle::State &)
 {
     lowstate_sub_.reset();
@@ -443,7 +443,7 @@ LVLCTRLController::on_cleanup(
 // ================================================================
 
 controller_interface::InterfaceConfiguration
-LVLCTRLController::command_interface_configuration() const
+LowLvlCtrlController::command_interface_configuration() const
 {
     controller_interface::InterfaceConfiguration config;
 
@@ -455,7 +455,7 @@ LVLCTRLController::command_interface_configuration() const
 
 
 controller_interface::InterfaceConfiguration
-LVLCTRLController::state_interface_configuration() const
+LowLvlCtrlController::state_interface_configuration() const
 {
     controller_interface::InterfaceConfiguration config;
 
@@ -470,7 +470,7 @@ LVLCTRLController::state_interface_configuration() const
 // LowState callback
 // ================================================================
 
-void LVLCTRLController::lowstate_callback(
+void LowLvlCtrlController::lowstate_callback(
     const unitree_go::msg::LowState::SharedPtr msg)
 {
     RobotState state;
@@ -527,7 +527,7 @@ void LVLCTRLController::lowstate_callback(
 // Reference callback
 // ================================================================
 
-void LVLCTRLController::reference_callback(
+void LowLvlCtrlController::reference_callback(
     const unitree_go::msg::LowCmd::SharedPtr msg)
 {
     Reference reference;
@@ -570,7 +570,7 @@ void LVLCTRLController::reference_callback(
 // Publish torque command
 // ================================================================
 
-bool LVLCTRLController::publish_torque(
+bool LowLvlCtrlController::publish_torque(
     const std::array<double, N_JOINTS> & torque)
 {
     if (!realtime_lowcmd_pub_ ||
@@ -602,7 +602,7 @@ bool LVLCTRLController::publish_torque(
 // Main control update
 // ================================================================
 
-controller_interface::return_type LVLCTRLController::update(
+controller_interface::return_type LowLvlCtrlController::update(
     const rclcpp::Time &,
     const rclcpp::Duration &)
 {
@@ -712,10 +712,10 @@ controller_interface::return_type LVLCTRLController::update(
     return controller_interface::return_type::OK;
 }
 
-}  // namespace lvlctrl
+}  // namespace lowlvlctrl
 
 
 PLUGINLIB_EXPORT_CLASS(
-    lvlctrl::LVLCTRLController,
+    lowlvlctrl::LowLvlCtrlController,
     controller_interface::ControllerInterface
 )

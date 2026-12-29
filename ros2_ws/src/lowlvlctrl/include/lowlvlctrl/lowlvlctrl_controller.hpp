@@ -1,6 +1,6 @@
 
-#ifndef LVLCTRL__LVLCTRL_CONTROLLER_HPP_
-#define LVLCTRL__LVLCTRL_CONTROLLER_HPP_
+#ifndef LOWLVLCTRL__LOWLVLCTRL_CONTROLLER_HPP_
+#define LOWLVLCTRL__LOWLVLCTRL_CONTROLLER_HPP_
 
 #include <array>
 #include <chrono>
@@ -21,10 +21,10 @@
 
 #include <Eigen/Core>
 
-namespace lvlctrl
+namespace lowlvlctrl
 {
 
-class LVLCTRLController : public controller_interface::ControllerInterface
+class LowLvlCtrlController : public controller_interface::ControllerInterface
 {
 public:
     using CallbackReturn = controller_interface::CallbackReturn;
@@ -133,6 +133,6 @@ private:
     };
 };
 
-}  // namespace lvlctrl
+}  // namespace lowlvlctrl
 
-#endif  // LVLCTRL__LVLCTRL_CONTROLLER_HPP_
+#endif  // LOWLVLCTRL__LOWLVLCTRL_CONTROLLER_HPP_

@@ -12,7 +12,7 @@ simulator.
 
 ```
 /lowstate -> go2_state_estimator (500 Hz) -> self_righting_fsm -> self_righting_core MPC (100 Hz)
-          -> /lvlctrl_ref -> lvlctrl joint PD (500 Hz) -> /lowcmd
+          -> /lowlvlctrl_ref -> lowlvlctrl joint PD (500 Hz) -> /lowcmd
 ```
 
 ## Packages
@@ -25,9 +25,8 @@ All packages are in `ros2_ws/src`.
 | `self_righting_fsm` | no | State machine that chooses the mode: Hold → GoSafe → Prepare → Roll → Swing → Settle → Prone → StandUp. Transitions depend only on the state of the robot, never on time. |
 | `go2_state_estimator` | no | State of the robot from the IMU and the joint sensors only: orientation, floor plane, height, velocity and foot contacts. Works in any posture, also upside down. |
 | `self_righting_sim` | no | Tests the controller in MuJoCo from 240 fallen poses, with the exact state or the estimated one, sensor noise and the PD delay of the robot (`run_tests`). |
-| `self_righting_controller` | yes | ros2_control controller that runs the estimator, the FSM and the MPC together and sends the references to `lvlctrl`. Started and stopped with services. |
-| `lvlctrl` | yes | ros2_control joint PD with gravity compensation at 500 Hz: reads `/lowstate` and `/lvlctrl_ref`, sends torques in `/lowcmd`. Also measures its own delay. |
-| `lvlctrl_msgs` | yes | The reference message of `lvlctrl` (`LvlCtrlRef`). |
+| `self_righting_controller` | yes | ros2_control controller that runs the estimator, the FSM and the MPC together and sends the references to `lowlvlctrl`. Started and stopped with services. |
+| `lowlvlctrl` | yes | ros2_control joint PD with gravity compensation at 500 Hz: reads `/lowstate` and `/lowlvlctrl_ref`, sends torques in `/lowcmd`. Also measures its own delay. |
 | `unitree_description` | yes | URDF and meshes of the Go2. |
 | `unitree_bringup` | yes | Launch file of the Unitree MuJoCo simulator. |
 

@@ -48,7 +48,7 @@ def generate_launch_description():
         project,
         "ros2_ws",
         "src",
-        "lvlctrl"
+        "lowlvlctrl"
     )
 
     robot_description_file = os.path.join(
@@ -91,14 +91,14 @@ def generate_launch_description():
     )
 
     # ---------------------------------------------------------
-    # LVLCTRL spawner (initially inactive)
+    # LowLvlCtrl spawner (initially inactive)
     # ---------------------------------------------------------
 
-    lvlctrl_spawner = Node(
+    lowlvlctrl_spawner = Node(
         package="controller_manager",
         executable="spawner",
         arguments=[
-            "lvlctrl",
+            "lowlvlctrl",
             "--controller-manager",
             "/controller_manager",
             "--inactive"
@@ -120,7 +120,7 @@ def generate_launch_description():
         # Give the controller manager time to initialize
         TimerAction(
             period=3.0,
-            actions=[lvlctrl_spawner]
+            actions=[lowlvlctrl_spawner]
         )
 
     ])

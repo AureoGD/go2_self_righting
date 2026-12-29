@@ -2,9 +2,9 @@ controller_manager:
   ros__parameters:
     update_rate: 500  # Hz, the same as /lowstate
 
-    lvlctrl:
-      type: lvlctrl/LVLCTRLController
+    lowlvlctrl:
+      type: lowlvlctrl/LowLvlCtrlController
 
-lvlctrl:
+lowlvlctrl:
   ros__parameters:
     urdf_path: "/home/CCT/9791086/unitree_sim/ros2_ws/src/unitree_description/urdf/go2.urdf"

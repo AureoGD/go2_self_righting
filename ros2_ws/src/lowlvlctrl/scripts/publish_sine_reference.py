@@ -48,7 +48,7 @@ class SineReferencePublisher(Node):
 
         self.publisher = self.create_publisher(
             LowCmd,
-            "/lvlctrl_ref",
+            "/lowlvlctrl_ref",
             10
         )
 

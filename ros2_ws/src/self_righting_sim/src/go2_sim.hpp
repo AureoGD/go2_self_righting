@@ -24,7 +24,7 @@ struct StartPose
 
 constexpr double SENSOR_PERIOD = 0.002;  // s, of /lowstate
 
-// The Go2 in MuJoCo with the joint PD of lvlctrl. It starts with the same timing
+// The Go2 in MuJoCo with the joint PD of lowlvlctrl. It starts with the same timing
 // as the Python simulator: physics and PD at 1 kHz, gravity torque at 100 Hz.
 class Go2Sim
 {
