@@ -176,6 +176,10 @@ class PrepareCCW(BaseRGCController):
         # of the leg: with it the estimate was about 10 N off, and on slopes the
         # shoulders did not reach the 30 N limit.
         tau_contact = self.cs.tau - self.pin_engine.gravity()
+        # Ground force on the foot of the free rear leg, which pushes the roll. The
+        # FSM leaves Prepare when it is loaded (see SelfRightingFSM).
+        J = self.pin_engine.linear_leg_jacobian("RR", "foot")
+        self.rs.force_push = -np.linalg.pinv(J).T @ tau_contact[6:9]
         J = self.pin_engine.linear_leg_jacobian("FL", "thigh")
         J_inv = np.linalg.pinv(J).T
         self.rs.force_shoulder[1] = -J_inv @ tau_contact[3:6]

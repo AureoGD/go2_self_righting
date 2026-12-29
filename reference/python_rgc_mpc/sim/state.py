@@ -27,6 +27,7 @@ class Go2State:
     f_com_total: np.ndarray = field(default_factory=lambda: np.zeros(3))
 
     force_shoulder: np.ndarray = field(default_factory=lambda: np.zeros((4, 3)))
+    force_push: np.ndarray = field(default_factory=lambda: np.zeros(3))  # free rear foot, Prepare
 
     xi: np.ndarray = field(default_factory=lambda: np.zeros(2))
     xi_cv: float = 0.0

@@ -35,6 +35,15 @@ class RobotStatus:
     PREPARED_Q_CCW = np.array([1.02, 4.15, -2.20])
     PREPARE_JOINT_THRESHOLD = 0.25
     PREPARE_CONTACT_COUNT_THRESHOLD = 5
+    # Prepare ends when the free rear foot pushes on the ground (rule 3). The
+    # force estimate is static, so it counts only while that leg does not move,
+    # and the body must be at rest. The shoulder forces are not used: on slopes
+    # their contact force passes almost through the hip axis and the torques
+    # cannot see it.
+    PUSH_MIN_LOAD = 15.0  # N
+    LEG_STILL_SPEED = 0.2  # rad/s, of every joint of the push leg
+    REST_SPEED = 0.05  # m/s, of the base
+    REST_ROTATION = 0.1  # rad/s, of the base
 
     PRONE_POSITION = np.array([0.0, 1.4, -2.7, 0.0, 1.4, -2.7, 0.0, 1.4, -2.7, 0.0, 1.4, -2.7])
     PRONE_THRESHOLD = 0.2
@@ -53,6 +62,7 @@ class RobotStatus:
         self.fl_shoulder_contact_count = 0
         self.rr_shoulder_contact_count = 0
         self.rl_shoulder_contact_count = 0
+        self.push_contact_count = 0
 
         self.sw_rc = 0
         self.sw_fc = 0
@@ -66,6 +76,7 @@ class RobotStatus:
         self.fl_shoulder_contact_count = 0
         self.rr_shoulder_contact_count = 0
         self.rl_shoulder_contact_count = 0
+        self.push_contact_count = 0
         self.sw_rc = 0
         self.sw_fc = 0
         self.omega_x_lower_count = 0
@@ -195,6 +206,24 @@ class RobotStatus:
         else:
             return False
 
+    def leg_still(self, leg):
+        """All joints of the leg (0 FR, 1 FL, 2 RR, 3 RL) slower than LEG_STILL_SPEED."""
+        return bool(np.all(np.abs(self.rs.dq[3 * leg:3 * leg + 3]) < self.LEG_STILL_SPEED))
+
+    @property
+    def body_at_rest(self):
+        return np.linalg.norm(self.rs.b_vel) < self.REST_SPEED and np.linalg.norm(self.rs.omega) < self.REST_ROTATION
+
+    def is_push_foot_loaded(self, leg):
+        """Counts the steps with the push foot loaded while its leg is still. Call it once per step."""
+        if np.linalg.norm(self.rs.force_push) > self.PUSH_MIN_LOAD and self.leg_still(leg):
+            self.push_contact_count += 1
+        return self.push_contact_count > self.PREPARE_CONTACT_COUNT_THRESHOLD
+
+    def prepared(self, push_leg):
+        loaded = self.is_push_foot_loaded(push_leg)  # every step, to count
+        return loaded and self.body_at_rest and self.leg_still(push_leg)
+
     @property
     def is_rl_leg_prepared2roll(self):
         return all(abs(self.rs.q[9:] - self.PREPARED_Q_CW) < self.PREPARE_JOINT_THRESHOLD)
@@ -322,11 +351,11 @@ class SelfRightingFSM:
                             return Controller.PREPARE_CCW
 
             case Controller.PREPARE_CW:
-                if s.is_fr_shoulder_loaded and s.is_rr_shoulder_loaded and s.is_rl_leg_prepared2roll:
+                if s.prepared(3):  # RL pushes
                     return Controller.ROLL_CW
 
             case Controller.PREPARE_CCW:
-                if s.is_fl_shoulder_loaded and s.is_rl_shoulder_loaded and s.is_rr_leg_prepared2roll:
+                if s.prepared(2):  # RR pushes
                     return Controller.ROLL_CCW
 
             case Controller.ROLL_CW:

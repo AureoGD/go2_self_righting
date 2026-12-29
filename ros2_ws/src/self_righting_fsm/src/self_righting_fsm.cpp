@@ -11,11 +11,17 @@ namespace
 {
 
 constexpr double SAFE_TOLERANCE = 0.15;     // rad
-constexpr double PREPARE_TOLERANCE = 0.25;  // rad
 constexpr double PRONE_TOLERANCE = 0.20;    // rad
 
-constexpr double SHOULDER_LOAD = 30.0;  // N
-constexpr int SHOULDER_STEPS = 5;       // with more load than SHOULDER_LOAD
+// Prepare ends when the free rear foot pushes on the ground. The force estimate
+// is static, so it counts only while that leg does not move, and the body must
+// be at rest. The shoulder forces are not used: on slopes their contact force
+// passes almost through the hip axis and the torques cannot see it.
+constexpr double PUSH_LOAD = 15.0;        // N
+constexpr int PUSH_LOAD_STEPS = 5;        // with more load than PUSH_LOAD
+constexpr double LEG_STILL_SPEED = 0.2;   // rad/s, of every joint of the push leg
+constexpr double REST_SPEED = 0.05;       // m/s, of the base
+constexpr double REST_ROTATION = 0.1;     // rad/s, of the base
 
 constexpr int PUSH_STEPS = 5;  // with the foot on the ground
 
@@ -149,27 +155,14 @@ ModeId SelfRightingFsm::next_mode(
 
 bool SelfRightingFsm::prepared(const RobotState & state, const ModeStatus & status, Side side)
 {
-    // The rear shoulder counts only after the front one is ready.
-    if (status.front_shoulder_force.norm() > SHOULDER_LOAD)
+    const int push_leg = side_legs(side).free_rear;
+    const bool leg_still = state.dq.segment<3>(3 * push_leg).cwiseAbs().maxCoeff() < LEG_STILL_SPEED;
+    if (status.push_force.norm() > PUSH_LOAD && leg_still)
     {
         ++front_count_;
     }
-    if (front_count_ <= SHOULDER_STEPS)
-    {
-        return false;
-    }
-    if (status.rear_shoulder_force.norm() > SHOULDER_LOAD)
-    {
-        ++rear_count_;
-    }
-    if (rear_count_ <= SHOULDER_STEPS)
-    {
-        return false;
-    }
-
-    const SideLegs legs = side_legs(side);
-    const Eigen::Vector3d ready_to_push(-1.02 * legs.hip_sign, 4.15, -2.20);
-    return close(state.q.segment<3>(3 * legs.free_rear), ready_to_push, PREPARE_TOLERANCE);
+    const bool rest = state.base_velocity.norm() < REST_SPEED && state.angular_velocity.norm() < REST_ROTATION;
+    return front_count_ > PUSH_LOAD_STEPS && rest && leg_still;
 }
 
 bool SelfRightingFsm::pushed(const RobotState & state, Side side)

@@ -73,6 +73,9 @@ bool Prepare::build(const RobotModel & model, const RobotState & state, const Ve
                                    contact_torque.segment<3>(3 * legs_.pivot_front);
     status_.rear_shoulder_force = -torque_to_shoulder_force(model, legs_.pivot_rear) *
                                   contact_torque.segment<3>(3 * legs_.pivot_rear);
+    // The FSM leaves Prepare when this foot is loaded.
+    status_.push_force = -pseudo_inverse(model.jacobian(legs_.free_rear, Part::FOOT).transpose()).matrix *
+                         contact_torque.segment<3>(3 * legs_.free_rear);
     if (status_.front_shoulder_force.norm() > LOADED)
     {
         ++front_loaded_steps_;

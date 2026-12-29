@@ -122,15 +122,12 @@ TEST(SelfRightingFsm, CountsSteps)
     fsm.update(state, model, status);
     ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CW);
 
-    // Both shoulders loaded for more than 5 steps, the rear one after the front
-    // one. Then the rear leg has to be in its position.
-    status.front_shoulder_force.z() = 40.0;
-    status.rear_shoulder_force.z() = 40.0;
-    for (int i = 0; i < 20; ++i)
+    // The push foot loaded for more than 5 steps, with its leg and the body still
+    status.push_force.z() = 20.0;
+    for (int i = 0; i < 5; ++i)
     {
         ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CW);
     }
-    state.q.segment<3>(3 * RL) << -1.02, 4.15, -2.20;
     ASSERT_EQ(fsm.update(state, model, status), ModeId::ROLL_CW);
 
     // The foot has to push for 5 steps before it leaves the ground.
@@ -156,7 +153,8 @@ TEST(SelfRightingFsm, CountsSteps)
     EXPECT_EQ(fsm.update(state, model, status), ModeId::SETTLE_CW);
 }
 
-TEST(SelfRightingFsm, PrepareNeedsLoadOnBothShoulders)
+// Prepare ends when the push foot is loaded, its leg does not move and the body is at rest.
+TEST(SelfRightingFsm, PrepareNeedsPushForceAndRest)
 {
     const RobotModel model(URDF_FILE);
     RobotState state;
@@ -167,16 +165,30 @@ TEST(SelfRightingFsm, PrepareNeedsLoadOnBothShoulders)
     fsm.update(state, model, status);
     ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CCW);
 
-    state.q.segment<3>(3 * RR) << 1.02, 4.15, -2.20;
-    status.front_shoulder_force.z() = 40.0;
+    // Too little force, or the push leg (RR) moving: the steps do not count.
+    status.push_force.z() = 10.0;
     for (int i = 0; i < 20; ++i)
     {
         ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CCW);
     }
-    status.rear_shoulder_force.z() = 40.0;
-    for (int i = 0; i < 5; ++i)
+    status.push_force.z() = 20.0;
+    state.dq[3 * RR + 1] = 0.5;
+    for (int i = 0; i < 20; ++i)
     {
         ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CCW);
     }
+
+    // The steps count, but the body moves.
+    state.dq.setZero();
+    state.base_velocity = Eigen::Vector3d(0.1, 0.0, 0.0);
+    for (int i = 0; i < 20; ++i)
+    {
+        ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CCW);
+    }
+    state.angular_velocity = Eigen::Vector3d(0.0, 0.2, 0.0);
+    state.base_velocity.setZero();
+    ASSERT_EQ(fsm.update(state, model, status), ModeId::PREPARE_CCW);
+
+    state.angular_velocity.setZero();
     EXPECT_EQ(fsm.update(state, model, status), ModeId::ROLL_CCW);
 }

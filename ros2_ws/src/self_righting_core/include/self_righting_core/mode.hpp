@@ -22,6 +22,8 @@ struct ModeStatus
     // Prepare: ground force on the shoulders of the pivot legs (N)
     Eigen::Vector3d front_shoulder_force = Eigen::Vector3d::Zero();
     Eigen::Vector3d rear_shoulder_force = Eigen::Vector3d::Zero();
+    // Prepare: ground force on the foot of the free rear leg, which pushes the roll (N)
+    Eigen::Vector3d push_force = Eigen::Vector3d::Zero();
 
     // Roll: the capture point and the CoM have passed over the shoulders
     bool cp_crossed = false;

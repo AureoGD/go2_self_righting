@@ -45,7 +45,7 @@ private:
     ModeId mode_{ModeId::HOLD};
     bool finished_{false};
 
-    // Steps with the front / rear shoulder loaded, foot pushing or foot close to its target.
+    // Steps with the push foot loaded (Prepare), foot pushing or foot close to its target.
     // They start from zero in every mode.
     int front_count_{0};
     int rear_count_{0};
